@@ -229,34 +229,46 @@ public class RecognitionTests {
         Checks c = new Checks("5. Tracking (setTrackIDs)");
         Random rnd = new Random(5);
 
-        // the MAX_MATCH_DISTANCE boundary
-        for (double move : new double[]{MAX_MATCH - 0.1, MAX_MATCH + 0.1}) {
-            Ball o = new Ball(new Pose(50, 50), POLLEN), nb = new Ball(new Pose(50 + move, 50), POLLEN);
-            int own = nb.getTrackID();
-            husky.setTrackIDs(new ArrayList<>(listOf(nb)), listOf(o));
-            boolean matched = nb.getTrackID() == o.getTrackID();
-            c.check(matched == (move < MAX_MATCH), "moved " + move + " in: matched=" + matched);
-            if (!matched) c.check(nb.getTrackID() == own, "unmatched ball should keep its own ID");
+        // the match limit grows with distance from the robot; check both sides of it at a few distances
+        Pose robot = new Pose(0, 50, 0);
+        System.out.println("  Match limit (how far a ball can move between frames and keep its ID), by distance from the robot:");
+        for (double dist : new double[]{25, 40, 60, 80, 100}) {
+            Pose at = new Pose(dist, 50);
+            double limit = matchLimit(at, robot);
+            System.out.printf("    %5.0f in away: %.2f in%n", dist, limit);
+            for (double move : new double[]{limit - 0.1, limit + 0.1}) {
+                // the ball moves sideways, so its distance from the robot (and the limit) barely changes
+                Ball o = new Ball(at, POLLEN), nb = new Ball(new Pose(dist, 50 + move), POLLEN);
+                int own = nb.getTrackID();
+                double realLimit = matchLimit(nb.getPose(), robot);
+                husky.setTrackIDs(new ArrayList<>(listOf(nb)), listOf(o), robot);
+                boolean matched = nb.getTrackID() == o.getTrackID();
+                c.check(matched == (move < realLimit),
+                        String.format("%.0f in away, moved %.2f in (limit %.2f): matched=%b", dist, move, realLimit, matched));
+                if (!matched) c.check(nb.getTrackID() == own, "unmatched ball should keep its own ID");
+            }
         }
-        // color
+        // color (robot 50 in away, so the limit is a bit under MAX_MATCH_DISTANCE)
         {
+            Pose colorRobot = new Pose(10, -40, 0);
             Ball o = new Ball(new Pose(10, 10), POLLEN);
-            Ball nectar = new Ball(new Pose(10.5, 10), BLUE_N), pollen = new Ball(new Pose(13, 10), POLLEN);
+            Ball nectar = new Ball(new Pose(10.5, 10), BLUE_N), pollen = new Ball(new Pose(12, 10), POLLEN);
             int nectarOwn = nectar.getTrackID();
-            husky.setTrackIDs(new ArrayList<>(listOf(nectar, pollen)), listOf(o));
+            husky.setTrackIDs(new ArrayList<>(listOf(nectar, pollen)), listOf(o), colorRobot);
             c.check(pollen.getTrackID() == o.getTrackID() && nectar.getTrackID() == nectarOwn, "color must match");
         }
         // empty lists
-        husky.setTrackIDs(new ArrayList<Ball>(), listOf(new Ball(new Pose(1, 1), POLLEN)));
-        husky.setTrackIDs(new ArrayList<>(listOf(new Ball(new Pose(1, 1), POLLEN))), new ArrayList<Ball>());
+        husky.setTrackIDs(new ArrayList<Ball>(), listOf(new Ball(new Pose(1, 1), POLLEN)), robot);
+        husky.setTrackIDs(new ArrayList<>(listOf(new Ball(new Pose(1, 1), POLLEN))), new ArrayList<Ball>(), robot);
         c.check(true, "empty lists");
 
-        // spread-out balls
-        int trials = 20000, bad = 0;
+        // spread-out balls, all where the camera could see them (25 in to MAX_SIGHT_DISTANCE from the robot)
+        int trials = 20000, bad = 0, skipped = 0;
         for (int t = 0; t < trials; t++) {
+            Pose rob = new Pose(20 + rnd.nextDouble() * 104, 20 + rnd.nextDouble() * 104, 0);
             int n = 1 + rnd.nextInt(6);
-            List<double[]> spots = spaced(rnd, n + 2, 8.0);
-            if (spots.size() < n + 2) continue;
+            List<double[]> spots = spacedAround(rnd, n + 2, 8.0, rob, 25.0, MAX_SIGHT);
+            if (spots.size() < n + 2) { skipped++; continue; }
             List<Ball> olds = new ArrayList<>(), news = new ArrayList<>();
             Map<Ball, Integer> expect = new HashMap<>();
             for (int i = 0; i < n; i++) {
@@ -264,21 +276,28 @@ public class RecognitionTests {
                 Ball o = new Ball(new Pose(spots.get(i)[0], spots.get(i)[1]), id);
                 olds.add(o);
                 if (rnd.nextDouble() < 0.2) continue;
-                double a = rnd.nextDouble() * 2 * Math.PI, d = rnd.nextDouble() * 3.0;
+                // moves up to 3 in, but always well inside the match limit for that distance
+                double a = rnd.nextDouble() * 2 * Math.PI;
+                double d = rnd.nextDouble() * Math.min(3.0, 0.8 * matchLimit(o.getPose(), rob));
                 Ball nb = new Ball(new Pose(o.getPose().x() + d * Math.cos(a), o.getPose().y() + d * Math.sin(a)), id);
                 news.add(nb);
                 expect.put(nb, o.getTrackID());
             }
             int added = rnd.nextInt(3);
+            boolean ambiguous = false;
             for (int i = 0; i < added; i++) {
                 double[] sp = spots.get(n + i);
-                Ball nb = new Ball(new Pose(sp[0], sp[1]), rnd.nextBoolean() ? POLLEN : BLUE_N);
+                int id = rnd.nextBoolean() ? POLLEN : BLUE_N;
+                Ball nb = new Ball(new Pose(sp[0], sp[1]), id);
+                // far away the limit is bigger than the 8 in spacing, so a brand-new ball could fairly take an old ID
+                for (Ball o : olds) if (o.getColorID() == id && o.distance(nb) < matchLimit(nb.getPose(), rob)) ambiguous = true;
                 news.add(nb);
                 expect.put(nb, nb.getTrackID());
             }
+            if (ambiguous) { skipped++; continue; }
             Collections.shuffle(news, rnd);
             Collections.shuffle(olds, rnd);
-            husky.setTrackIDs(news, olds);
+            husky.setTrackIDs(news, olds, rob);
             boolean ok = true;
             Set<Integer> seen = new HashSet<>();
             for (Ball nb : news) {
@@ -288,10 +307,14 @@ public class RecognitionTests {
             c.check(ok, "spread-out tracking trial " + t);
             if (!ok) bad++;
         }
-        System.out.printf("  %d random frames, 1-6 balls 8+ in apart, each moves up to 3 in, 20%% blocked, 0-2 new: %d wrong%n", trials, bad);
+        System.out.printf("  %d random frames, 1-6 balls 8+ in apart, 25 in to %.0f in from the robot, each moves up to 3 in"
+                + " (inside its limit), 20%% blocked, 0-2 new: %d wrong, %d skipped (a new ball was inside an old ball's limit)%n",
+                trials, MAX_SIGHT, bad, skipped);
 
         // close together: how often IDs swap
-        System.out.println("  Two same-color balls close together, each moving up to 3 in in a random direction (5000 tries each):");
+        Pose pairRobot = new Pose(22, 72, 0);
+        System.out.printf("  Two same-color balls close together, 50 in from the robot (match limit %.2f in),%n"
+                + "  each moving up to 3 in in a random direction (5000 tries each):%n", matchLimit(new Pose(72, 72), pairRobot));
         double[][] bandsIn = {{2.8, 4}, {4, 5}, {5, 6}, {6, 8}, {8, 11}};
         for (double[] band : bandsIn) {
             int swaps = 0, steals = 0, tries = 5000;
@@ -303,17 +326,32 @@ public class RecognitionTests {
                 double a1 = rnd.nextDouble() * 2 * Math.PI, d1 = rnd.nextDouble() * 3, a2 = rnd.nextDouble() * 2 * Math.PI, d2 = rnd.nextDouble() * 3;
                 Ball na = new Ball(new Pose(a.getPose().x() + d1 * Math.cos(a1), a.getPose().y() + d1 * Math.sin(a1)), POLLEN);
                 Ball nbb = new Ball(new Pose(b.getPose().x() + d2 * Math.cos(a2), b.getPose().y() + d2 * Math.sin(a2)), POLLEN);
-                husky.setTrackIDs(new ArrayList<>(listOf(na, nbb)), listOf(a, b));
+                husky.setTrackIDs(new ArrayList<>(listOf(na, nbb)), listOf(a, b), pairRobot);
                 if (na.getTrackID() != a.getTrackID() || nbb.getTrackID() != b.getTrackID()) swaps++;
                 // same thing but b is blocked: does a's new ball get b's ID?
                 Ball na2 = new Ball(na.getPose(), POLLEN);
-                husky.setTrackIDs(new ArrayList<>(listOf(na2)), listOf(a, b));
+                husky.setTrackIDs(new ArrayList<>(listOf(na2)), listOf(a, b), pairRobot);
                 if (na2.getTrackID() == b.getTrackID()) steals++;
             }
             System.out.printf("    %4.1f-%4.1f in apart: IDs swapped %5.1f%%   with one blocked, the other took its ID %5.1f%%%n",
                     band[0], band[1], 100.0 * swaps / tries, 100.0 * steals / tries);
         }
         c.finish();
+    }
+
+    /** Like spaced, but every spot is between minDist and maxDist from the robot. */
+    private static List<double[]> spacedAround(Random rnd, int n, double minGap, Pose robot, double minDist, double maxDist) {
+        List<double[]> out = new ArrayList<>();
+        int tries = 0;
+        while (out.size() < n && tries++ < 20000) {
+            double x = 5 + rnd.nextDouble() * 134, y = 5 + rnd.nextDouble() * 134;
+            double fromRobot = Math.hypot(x - robot.x(), y - robot.y());
+            if (fromRobot < minDist || fromRobot > maxDist) continue;
+            boolean ok = true;
+            for (double[] o : out) if (Math.hypot(o[0] - x, o[1] - y) < minGap) { ok = false; break; }
+            if (ok) out.add(new double[]{x, y});
+        }
+        return out;
     }
 
     private static List<double[]> spaced(Random rnd, int n, double minGap) {
@@ -473,7 +511,7 @@ public class RecognitionTests {
             double dist = v0 * moving - 0.5 * DECEL * moving * moving;
             double real = Math.max(0, v0 - DECEL * T);
             Ball b = new Ball(new Pose(20 + dist, 20), POLLEN);
-            a.setPose(b);
+            a.updatePose(b);
             double got = a.getVelocity() == null ? Double.NaN : a.getVelocity().x();
             System.out.printf("  starts %4.1f in/s, seen again %.3f s later: real speed %5.2f, setPose says %5.2f%n", v0, T, real, got);
             c.check(Math.abs(got - real) < 0.3, String.format("speed correction v0=%.1f T=%.3f: got %.2f, real %.2f", v0, T, got, real));
@@ -568,7 +606,8 @@ public class RecognitionTests {
         double maxDiff = 0, maxErr = 0;
         int ballsBefore = new Ball(new Pose(0, 0), POLLEN).getBallID();
         for (int i = 0; i < calls; i++) {
-            Run r = run(still, BLUE_N);
+            // like calling it again on the robot: whatever HuskySubsystem remembers from the last call stays
+            Run r = run(still, BLUE_N, i > 0);
             c.check(r.error == null, "call " + (i + 1) + " threw " + r.error);
             if (r.error != null) continue;
             c.check(r.ends.size() == 3, "call " + (i + 1) + " gave " + r.ends.size() + " end poses, expected 3");
@@ -582,7 +621,7 @@ public class RecognitionTests {
         int ballsPerCall = (new Ball(new Pose(0, 0), POLLEN).getBallID() - ballsBefore - 1) / calls;
         System.out.printf("  a) 3 still balls, %d calls in a row: biggest difference from the first call %.1e in, worst error vs the real spot %.2f in%n",
                 calls, maxDiff, maxErr);
-        System.out.printf("     about %d Ball objects made per call; nothing else is kept between calls%n", ballsPerCall);
+        System.out.printf("     about %d Ball objects made per call; the calls share HuskySubsystem's remembered balls (allBalls)%n", ballsPerCall);
         c.check(maxDiff < 1e-9, String.format("same still scene gave different end poses on different calls (up to %.4f in apart)", maxDiff));
         c.check(maxErr < 0.5, String.format("still balls predicted up to %.2f in from where they are", maxErr));
 

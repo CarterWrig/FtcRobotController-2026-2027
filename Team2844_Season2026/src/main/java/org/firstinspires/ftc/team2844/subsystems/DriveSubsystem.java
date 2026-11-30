@@ -16,6 +16,7 @@ import org.firstinspires.ftc.team2844global.MatchInfo;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 public class DriveSubsystem extends PedroSubsystem {
 
@@ -229,6 +230,13 @@ public class DriveSubsystem extends PedroSubsystem {
         return -1;
     }
 
+    public Path autoRoute(Pose p) throws NullPointerException{
+        return autoRoute(getPose(), p);
+    }
+
+    public Path autoRoute(Supplier<Pose> p) throws NullPointerException{
+        return autoRoute(getPose(), p.get());
+    }
     public Path autoRoute(Pose startPose, Pose endPose) throws NullPointerException{
         //check for collision in straight path
         //if collides, find path to spot that won't collide then;
@@ -321,6 +329,16 @@ public class DriveSubsystem extends PedroSubsystem {
         follower.hold(new Pose(current.x(), current.y(), Angle.normalize(headingRadians)));
     }
 
+    public void faceTowards(Pose p){
+        turnTo(getFaceRadians(p));
+    }
+
+    public double getFaceRadians(Pose p){
+        double opposite = p.x() - getPose().x();
+        double adjacent = p.y() - getPose().y();
+
+        return Math.atan2(opposite, adjacent);
+    }
     /** Starts an in-place turn of {@code deltaRadians} from where the robot is now. */
     public void turnBy(double deltaRadians) {
         turnTo(getHeadingRadians() + deltaRadians);

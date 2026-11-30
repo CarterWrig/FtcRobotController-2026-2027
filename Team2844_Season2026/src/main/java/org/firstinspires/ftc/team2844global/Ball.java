@@ -17,6 +17,8 @@ public class Ball {
     /**A bounce closer than this to a box corner, in inches, can't be predicted: a tiny error in where the ball hits
      * changes which way it goes. predictEndPose gives up on those balls.*/
     private static final double CORNER_MARGIN = 1.0; //TODO tune: make it bigger if the camera data is noisy
+    /**The threshold that stops the ball from getting a new velocity from noisy camera data, also stops from adding velocity to small pose changes.*/
+    private static final double GLITCH_THRESHOLD = 3.0; //TODO tune: make it bigger if the data is glithcy/wobbley
     /**Returns the normal acceleration for a pollen/nectar in inches/s^2: ROLLING_DECEL pointed opposite the velocity.*/
     public static Vector2D getAveAccel(Vector2D vel){
         double speed = Math.hypot(vel.x(), vel.y());
@@ -26,22 +28,25 @@ public class Ball {
         return Vector2D.cartesian(-ROLLING_DECEL*vel.x()/speed, -ROLLING_DECEL*vel.y()/speed);
     }
     private Pose currentPose;
-    private final Pose initialPose;
+    private Pose yThresholdPose;
+    private Pose xThresholdPose;
     private final CollisionCircle collision;
     private final double ballRadius;
     private final int colorID;
     private int trackID;
     private Vector2D currentVel;
-    private Vector2D initialVel;
     private Vector2D acceleration;
-    private final ElapsedTime velTimer;
+    private final ElapsedTime yVelTimer;
+    private final ElapsedTime xVelTimer;
+    private final ElapsedTime lifeTimer;
+    private double lastSeen;
 
     public Ball(Pose initialPose, int colorID, Vector2D initialVelocity, Vector2D acceleration){
         this.currentPose = initialPose;
-        this.initialPose = initialPose;
+        this.yThresholdPose = initialPose;
+        this.xThresholdPose = initialPose;
         this.colorID = colorID;
         this.currentVel = initialVelocity;
-        this.initialVel = initialVelocity;
         this.acceleration = acceleration;
 
         trackID = ballID;
@@ -49,8 +54,15 @@ public class Ball {
         ballRadius = colorID == GlobalConstants.POLLEN ? 1.4: 1.8;
         collision = new CollisionCircle(initialPose, ballRadius);
 
-        velTimer = new ElapsedTime(ElapsedTime.Resolution.MILLISECONDS);
-        velTimer.reset();
+        yVelTimer = new ElapsedTime(ElapsedTime.Resolution.MILLISECONDS);
+        yVelTimer.reset();
+
+        xVelTimer = new ElapsedTime(ElapsedTime.Resolution.MILLISECONDS);
+        xVelTimer.reset();
+
+        lifeTimer = new ElapsedTime(ElapsedTime.Resolution.MILLISECONDS);
+        lifeTimer.reset();
+        lastSeen = 0.0;
 
         ballID++;
     }
@@ -68,15 +80,6 @@ public class Ball {
         this.trackID = trackID;
     }
 
-    public void setPose(Pose newPose){
-        currentPose = newPose;
-        collision.setCenterPoint(currentPose);
-
-        setVelocityAcceleration(Vector2D.cartesian(
-                (currentPose.x() - initialPose.x())/velTimer.seconds(),
-                ((currentPose.y() - initialPose.y())/velTimer.seconds())
-        ));
-    }
 
     /**Moves this ball to where newerBall was seen, and sets the velocity to how fast it was going at that moment.
      * The time used is the time between when this ball and newerBall were seen, so a ball that went out of view
@@ -84,34 +87,63 @@ public class Ball {
      * <p>Distance over time gives the average velocity, which is the velocity halfway between the two sightings.
      * The ball keeps slowing down by ROLLING_DECEL for the second half, so that is taken off the speed.
      * <p>Does nothing if newerBall is this ball or was not seen after it.*/
-    public void setPose(Ball newerBall){
-        double secondsBetween = velTimer.seconds() - newerBall.velTimer.seconds();
-        if(secondsBetween <= 0.0){
-            return;
-        }
+    public void updatePose(Ball newerBall, double thresholdMult){
+        lastSeen = getLife();
         currentPose = newerBall.getPose();
         collision.setCenterPoint(currentPose);
+        double ySeconds = yVelTimer.seconds() - newerBall.yVelTimer.seconds();
+        double xSeconds = xVelTimer.seconds() - newerBall.xVelTimer.seconds();
+        if(ySeconds <= 0.0 || xSeconds <= 0.0){
+            return;
+        }
 
-        double averageVelX = (currentPose.x() - initialPose.x())/secondsBetween;
-        double averageVelY = (currentPose.y() - initialPose.y())/secondsBetween;
+        double averageVelX = (currentPose.x() - xThresholdPose.x())/xSeconds;
+        double averageVelY = (currentPose.y() - yThresholdPose.y())/ySeconds;
         double averageSpeed = Math.hypot(averageVelX, averageVelY);
         //if this goes below 0, the ball stopped before it was last seen
-        double lastSpeed = Math.max(0.0, averageSpeed - ROLLING_DECEL*secondsBetween/2.0);
+        double lastSpeed = Math.max(0.0, averageSpeed - ROLLING_DECEL*Math.min(ySeconds, xSeconds)/2.0);
         //shrinks the velocity to lastSpeed without changing its direction
         double shrink = (averageSpeed == 0.0)? 0.0: lastSpeed/averageSpeed;
 
-        setVelocityAcceleration(Vector2D.cartesian(averageVelX*shrink, averageVelY*shrink));
+        boolean waitTime = yVelTimer.milliseconds() > 100 && xVelTimer.milliseconds() > 100;
+        double xVel;
+        double yVel;
+
+        //if the ball has moved outside the glitch threshold, then set the velocity, otherwise keep the previous velocity and check if it has stopped,
+        if(Math.abs(currentPose.x() - xThresholdPose.x()) > GLITCH_THRESHOLD*Math.pow(thresholdMult, 2.0)){
+            xVel = averageVelX * shrink;
+            xThresholdPose = currentPose;
+            xVelTimer.reset();
+        } else {
+            if(waitTime && lastSpeed == 0.0 || currentVel == null){
+                xVel = 0.0;
+            } else {
+                xVel = currentVel.x();
+            }
+        }
+
+        if(Math.abs(currentPose.y() - yThresholdPose.y()) > GLITCH_THRESHOLD*Math.pow(thresholdMult, 2.0)){
+            yVel = averageVelY * shrink;
+            yThresholdPose = currentPose;
+            yVelTimer.reset();
+        } else {
+            if(waitTime && lastSpeed == 0.0 || currentVel == null){
+                yVel = 0.0;
+            } else {
+                yVel = currentVel.y();
+            }
+        }
+
+        setVelocityAcceleration(Vector2D.cartesian(xVel, yVel));
+    }
+
+    public void updatePose(Ball newerBall){
+        updatePose(newerBall, 1.0);
     }
 
     public void setVelocityAcceleration(Vector2D newVel){
-        if(currentVel == null){
-            currentVel = newVel;
-            initialVel = currentVel;
-        } else {
-            currentVel = newVel;
-
-            acceleration = getAveAccel(currentVel);
-        }
+        currentVel = newVel;
+        acceleration = getAveAccel(currentVel);
     }
 
     /*! ----- PREDICTOR ----- !*/
@@ -391,5 +423,20 @@ public class Ball {
     /**The total amount of Ball objects made since the robot has restarted*/
     public int getBallID(){
         return ballID;
+    }
+
+    /**The time since the ball object was made*/
+    public double getLife(){
+        return lifeTimer.milliseconds();
+    }
+
+    /**The time that has passed since it was last seen*/
+    public double getSinceSeen(){
+        return getLife() - lastSeen;
+    }
+
+    /**The time it was last seen*/
+    public double getLastSeen(){
+        return lastSeen;
     }
 }

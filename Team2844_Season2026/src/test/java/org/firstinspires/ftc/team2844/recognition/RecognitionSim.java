@@ -38,7 +38,7 @@ final class RecognitionSim {
     private RecognitionSim() { }
 
     /* ---------- settings, read from the robot code in setup() ---------- */
-    static double TOP_CUT, IMG_W, IMG_H, TILT, CAM_H, VFOV, HFOV, FWD_OFF, RIGHT_OFF, MAX_MATCH;
+    static double TOP_CUT, IMG_W, IMG_H, TILT, CAM_H, VFOV, HFOV, FWD_OFF, RIGHT_OFF, MAX_MATCH, MAX_SIGHT;
     static double DECEL, EFF, CORNER_MARGIN, R_POLLEN, R_NECTAR;
     /** In a getEndPoses scenario the code only knows the ball's position and speed roughly, so a ball whose real path
      * passes within CORNER_MARGIN + this many inches of a corner is allowed to be dropped. */
@@ -132,6 +132,7 @@ final class RecognitionSim {
         FWD_OFF = setting(HuskySubsystem.class, husky, "FORWARD_OFFSET");
         RIGHT_OFF = setting(HuskySubsystem.class, husky, "RIGHT_OFFSET");
         MAX_MATCH = setting(HuskySubsystem.class, husky, "MAX_MATCH_DISTANCE");
+        MAX_SIGHT = setting(HuskySubsystem.class, husky, "MAX_SIGHT_DISTANCE");
         DECEL = setting(Ball.class, null, "ROLLING_DECEL");
         EFF = setting(Ball.class, null, "efficiency");
         CORNER_MARGIN = setting(Ball.class, null, "CORNER_MARGIN");
@@ -146,8 +147,8 @@ final class RecognitionSim {
     static void printSettings() {
         System.out.printf("Settings read from the robot code: TOP_CUTTOFF=%d image=%dx%d tilt=%.1f height=%.1f vFOV=%.1f hFOV=%.1f%n",
                 (int) TOP_CUT, (int) IMG_W, (int) IMG_H, TILT, CAM_H, VFOV, HFOV);
-        System.out.printf("  FORWARD_OFFSET=%.1f RIGHT_OFFSET=%.1f MAX_MATCH_DISTANCE=%.1f ROLLING_DECEL=%.1f efficiency=%.2f CORNER_MARGIN=%.1f%n",
-                FWD_OFF, RIGHT_OFF, MAX_MATCH, DECEL, EFF, CORNER_MARGIN);
+        System.out.printf("  FORWARD_OFFSET=%.1f RIGHT_OFFSET=%.1f MAX_MATCH_DISTANCE=%.1f MAX_SIGHT_DISTANCE=%.1f ROLLING_DECEL=%.1f efficiency=%.2f CORNER_MARGIN=%.1f%n",
+                FWD_OFF, RIGHT_OFF, MAX_MATCH, MAX_SIGHT, DECEL, EFF, CORNER_MARGIN);
         System.out.printf("  Camera guesses (RecognitionSim): %.0f fps, %.0f ms per read%n", 1 / FRAME_S, READ_MS);
     }
 
@@ -281,10 +282,40 @@ final class RecognitionSim {
         return new double[]{f + FWD_OFF, husky.getHorizontalInches(b, f) + RIGHT_OFF};
     }
 
-    /** Runs getVisibleBalls on one camera frame made of these blocks. */
+    /** Runs getVisibleBalls on one camera frame made of these blocks, as a fresh scene: tracks from earlier calls are cleared first. */
     static List<Ball> visible(int alliance, Pose robot, HuskyLens.Block... blocks) {
+        resetTracks();
         cam.source = () -> blocks;
         return husky.getVisibleBalls(alliance, robot);
+    }
+
+    /** How far a new ball can be from an old one and still match, the same rule as HuskySubsystem.setTrackIDs:
+     * MAX_MATCH_DISTANCE at half of MAX_SIGHT_DISTANCE from the robot, growing in a straight line with distance. */
+    static double matchLimit(Pose newBall, Pose robot) {
+        return MAX_MATCH * (newBall.distance(robot) / (MAX_SIGHT / 2.0));
+    }
+
+    /** Names the list of remembered balls has had in HuskySubsystem. Add the new name here if it is renamed again. */
+    private static final String[] TRACK_LIST_NAMES = {"allBalls", "prevBalls"};
+
+    /** Forgets every ball HuskySubsystem remembers between getVisibleBalls calls (its allBalls list), so the next call
+     * starts like a new scene. Tests that jump the robot or the balls to a new spot call this, because the real robot
+     * never teleports. */
+    static void resetTracks() {
+        for (String name : TRACK_LIST_NAMES) {
+            try {
+                Field f = HuskySubsystem.class.getDeclaredField(name);
+                f.setAccessible(true);
+                f.set(husky, new ArrayList<Ball>());
+                return;
+            } catch (NoSuchFieldException e) {
+                // try the next name
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException("couldn't clear HuskySubsystem." + name, e);
+            }
+        }
+        throw new IllegalStateException("HuskySubsystem has no list named " + String.join(" or ", TRACK_LIST_NAMES)
+                + ". Add the new name to RecognitionSim.TRACK_LIST_NAMES.");
     }
 
     /* =============================== field =============================== */
@@ -488,8 +519,15 @@ final class RecognitionSim {
         Throwable error;
     }
 
-    /** Calls the real getEndPoses with the fake camera playing the scenario in real time. */
+    /** Calls the real getEndPoses with the fake camera playing the scenario in real time, as a fresh scene. */
     static Run run(Scen s, int nectarId) {
+        return run(s, nectarId, false);
+    }
+
+    /** Same as run(s, nectarId), but with keepTracks the balls HuskySubsystem remembers from the last call are kept,
+     * like calling getEndPoses again on the robot. */
+    static Run run(Scen s, int nectarId, boolean keepTracks) {
+        if (!keepTracks) resetTracks();
         Run r = new Run();
         r.expected = new ArrayList<>();
         for (int[] bx : frameBoxes(s, 0)) {

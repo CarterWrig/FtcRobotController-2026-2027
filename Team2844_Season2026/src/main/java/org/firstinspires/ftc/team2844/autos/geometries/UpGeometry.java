@@ -14,7 +14,7 @@ public final class UpGeometry {
 
     /* ----- Poses ----- */
     public static Pose startingPose(PoseFactory f){
-        return f.of(72.0+(Constants.ROBOT_LENGTH/2.0), 144-(Constants.ROBOT_WIDTH/2.0), 0.0);}
+        return f.of(96.0-(Constants.ROBOT_LENGTH/2.0), 144-(Constants.ROBOT_WIDTH/2.0), 0.0);}
 
     public static Pose intakeFromGarden(PoseFactory f){
         return f.of(144-(Constants.ROBOT_LENGTH/2.0),144-(Constants.ROBOT_WIDTH/2.0), 0.0);}

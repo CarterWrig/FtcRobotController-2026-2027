@@ -35,46 +35,28 @@ public class HuskySubsystem extends FtcSubsystem {
     /**How far a ball can move between two camera frames and still count as the same ball, in inches.
      * Too small loses fast balls, too big mixes up balls that are close together.*/
     private final double MAX_MATCH_DISTANCE = 5.0; //TODO tune
+    private final double MAX_SIGHT_DISTANCE = getForwardInches(TOP_CUTTOFF);
 
     private final HuskyLens huskyLens;
+    List<Ball> allBalls;
+
     public HuskySubsystem(HardwareMap hardwareMap){
         super(hardwareMap);
         huskyLens = hardwareMap.get(HuskyLens.class, Constants.CHI2C2);
         huskyLens.selectAlgorithm(HuskyLens.Algorithm.COLOR_RECOGNITION);
+        allBalls = new ArrayList<>();
     }
-
     public List<Pose> getEndPoses(Pose currentPose){
         List<Pose> endPoses = new ArrayList<>();
         //get ball poses
         //track which ones are which and set their new poses
         //get the predicted end poses
-        List<Ball> balls = getVisibleBalls(MatchInfo.alliance, currentPose);
-        List<Ball> prevBalls = List.copyOf(balls);
         ElapsedTime timer = new ElapsedTime(ElapsedTime.Resolution.MILLISECONDS);
         while (timer.time(TimeUnit.MILLISECONDS) < 500){
-            //get the current balls
-            List<Ball> loopBalls = getVisibleBalls(MatchInfo.alliance, currentPose);
-
-            //find the closest for each, then check if they are valid, if they are, set the track ids to the same as the closestBall
-            setTrackIDs(loopBalls, prevBalls);
-
-            Set<Integer> currentIDs = loopBalls.stream()
-                    .map(Ball::getTrackID)
-                    .collect(Collectors.toSet());
-
-            List<Ball> missingBalls = prevBalls.stream()
-                    .filter(b -> !currentIDs.contains(b.getTrackID()))
-                    .collect(Collectors.toList());
-
-            prevBalls = new ArrayList<>(loopBalls);
-            prevBalls.addAll(missingBalls);
+            getVisibleBalls(MatchInfo.alliance, currentPose);
         }
-
-        filterForTracks(prevBalls);
-        //compare the track ids and set the new poses
-        setPoseWithTrack(balls, prevBalls);
         //predict all the end poses and return
-        endPoses = getPredictedList(balls);
+        endPoses = getPredictedList(allBalls);
 
         return endPoses;
     }
@@ -92,17 +74,17 @@ public class HuskySubsystem extends FtcSubsystem {
         }
     }
 
-    /**Gives each new ball (modified) the track ID of the old ball (modifier) it matches.
+    /**Gives each new ball (newBall) the track ID of the old ball (oldBall) it matches.
      * Only balls of the same color closer than MAX_MATCH_DISTANCE can match. The closest pairs
      * go first, and each old ball and each new ball can only be used once
      * New balls with no match keep their own ID.*/
-    public void setTrackIDs(List<Ball> modified, List<Ball> modifier){
+    public void setTrackIDs(List<Ball> newBall, List<Ball> oldBall, Pose currentPose){
         //every possible match
         List<TrackMatch> matches = new ArrayList<>();
-        for (int k = 0; k < modifier.size(); k++) {
-            for (int j = 0; j < modified.size(); j++) {
-                double distance = modifier.get(k).distance(modified.get(j));
-                if (distance < MAX_MATCH_DISTANCE && modifier.get(k).getColorID() == modified.get(j).getColorID()) {
+        for (int k = 0; k < oldBall.size(); k++) {
+            for (int j = 0; j < newBall.size(); j++) {
+                double distance = oldBall.get(k).distance(newBall.get(j));
+                if (distance < MAX_MATCH_DISTANCE*(newBall.get(j).distance(currentPose)/(MAX_SIGHT_DISTANCE/2.0)) && oldBall.get(k).getColorID() == newBall.get(j).getColorID()) {
                     matches.add(new TrackMatch(k, j, distance));
                 }
             }
@@ -111,11 +93,11 @@ public class HuskySubsystem extends FtcSubsystem {
         //closest first
         matches.sort(Comparator.comparingDouble(m -> m.distance));
 
-        boolean[] oldUsed = new boolean[modifier.size()];
-        boolean[] newUsed = new boolean[modified.size()];
+        boolean[] oldUsed = new boolean[oldBall.size()];
+        boolean[] newUsed = new boolean[newBall.size()];
         for (TrackMatch m : matches) {
             if (!oldUsed[m.oldIndex] && !newUsed[m.newIndex]) {
-                modified.get(m.newIndex).setTrackID(modifier.get(m.oldIndex).getTrackID());
+                newBall.get(m.newIndex).setTrackID(oldBall.get(m.oldIndex).getTrackID());
                 oldUsed[m.oldIndex] = true;
                 newUsed[m.newIndex] = true;
             }
@@ -127,11 +109,13 @@ public class HuskySubsystem extends FtcSubsystem {
         // Removes any object whose 'id' has already been added to the set
         balls.removeIf(obj -> !seenIds.add(obj.getTrackID()));
     }
-    public void setPoseWithTrack(List<Ball> modified, List<Ball> modifier){
+
+    /**This sets the balls in the modified list with a newPose based on the ball in the modifier list with a matching trackID.*/
+    public void setPoseWithTrack(List<Ball> modified, List<Ball> modifier, Pose currentPose){
         for (int i = 0; i < modified.size(); i++){
             for (int h = 0; h < modifier.size(); h++){
                 if(modified.get(i).getTrackID() == modifier.get(h).getTrackID()){
-                    modified.get(i).setPose(modifier.get(h));
+                    modified.get(i).updatePose(modifier.get(h), modifier.get(h).distance(currentPose)/(MAX_SIGHT_DISTANCE/2.0));
                 }
             }
         }
@@ -171,7 +155,22 @@ public class HuskySubsystem extends FtcSubsystem {
 
         postFilter(balls);
 
-        return sortClosest(currentPose, balls);
+        List<Ball> currentTracked = track(balls, currentPose);
+        return sortClosest(currentPose, currentTracked);
+    }
+
+    private List<Ball> track(List<Ball> balls, Pose currentPose){
+        //find the closest for each, then check if they are valid, if they are, set the track ids to the same as the closestBall
+        setTrackIDs(balls, allBalls, currentPose);
+        setPoseWithTrack(allBalls, balls, currentPose);
+        allBalls.addAll(balls.stream()
+                .filter(c -> allBalls.stream().noneMatch(p -> p.getTrackID() == c.getTrackID()))
+                .collect(Collectors.toList()));
+        List<Ball> returnList = List.copyOf(allBalls);
+        returnList = returnList.stream()
+                .filter(p -> balls.stream().anyMatch(c -> p.getTrackID() == c.getTrackID()))
+                .collect(Collectors.toList());
+        return returnList;
     }
 
     private void preFilter(ArrayList<HuskyLens.Block> blobs, int nectarID){
@@ -200,6 +199,13 @@ public class HuskySubsystem extends FtcSubsystem {
         double downAngle = Math.toRadians(CAMERA_TILT) + Math.atan(fromCenter * Math.tan(Math.toRadians(vFOV)/2.0));
         double slope = Math.tan(downAngle);
         return (HEIGHT_ON_ROBOT - radius)/slope;
+    }
+
+    public double getForwardInches(double y){
+        double fromCenter = (y - CAMERA_HALF_HEIGHT)/(double)CAMERA_HALF_HEIGHT;
+        double downAngle = Math.toRadians(CAMERA_TILT) + Math.atan(fromCenter * Math.tan(Math.toRadians(vFOV)/2.0));
+        double slope = Math.tan(downAngle);
+        return HEIGHT_ON_ROBOT/slope;
     }
 
     public double getHorizontalInches(HuskyLens.Block blob){
@@ -231,5 +237,10 @@ public class HuskySubsystem extends FtcSubsystem {
 //        return sorted;
         balls.sort(Comparator.comparingDouble(b->currentPose.distance(b.getPose())));
         return balls;
+    }
+
+    @Override
+    public void periodic() {
+        allBalls.removeIf(b -> b.getSinceSeen() > 2000);
     }
 }

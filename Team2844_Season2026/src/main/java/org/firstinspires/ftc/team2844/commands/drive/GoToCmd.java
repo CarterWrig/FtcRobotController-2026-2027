@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.team2844.commands.drive;
 
+import com.pedropathing.api.Paths;
+import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.vcs.valleylib.core.command.Command;
 import com.vcs.valleylib.core.subsystem.Subsystem;
@@ -21,9 +23,15 @@ public class GoToCmd implements Command {
     }
 
     public GoToCmd(PedroSubsystem drive, Supplier<Path> path){
-        this.drive = drive;
-        this.path = path;
-        this.maxSpeed = 1.0;
+        this(drive, path, 1.0);
+    }
+
+    public GoToCmd(PedroSubsystem drive, Pose p, double maxSpeed){
+        this(drive, ()->Paths.line(drive.getPose(), p).tangent(), maxSpeed);
+    }
+
+    public GoToCmd(PedroSubsystem drive, Pose p){
+        this(drive, p, 1.0);
     }
 
     @Override

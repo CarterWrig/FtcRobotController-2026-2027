@@ -5,6 +5,7 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.team2844.subsystems.DriveSubsystem;
+import org.firstinspires.ftc.team2844.subsystems.HuskySubsystem;
 import org.firstinspires.ftc.team2844.subsystems.IntakeSubsystem;
 import org.firstinspires.ftc.team2844.subsystems.LightSubsystem;
 import org.firstinspires.ftc.team2844.subsystems.ShooterSubsystem;
@@ -25,6 +26,7 @@ public class Subsystems {
     public final TransferSubsystem transfer;
     public final TurretSubsystem turret;
     public final LimelightSubsystem vision;
+    public final HuskySubsystem husky;
 
     ShooterConfig nectarConfig, pollenConfig;
 
@@ -54,6 +56,7 @@ public class Subsystems {
         transfer = new TransferSubsystem(hardwareMap);
         turret = new TurretSubsystem(hardwareMap);
         vision = new LimelightSubsystem(hardwareMap);
+        husky = new HuskySubsystem(hardwareMap);
 
         vision.setPipeline(pipeline);
     }
