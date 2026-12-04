@@ -9,7 +9,6 @@ import com.vcs.valleylib.ftc.opmode.CommandOpMode;
 import org.firstinspires.ftc.team2844.commands.drive.GoToCmd;
 import org.firstinspires.ftc.team2844.commands.drive.TurnToCmd;
 import org.firstinspires.ftc.team2844.commands.turret.DefaultTurretCmd;
-import org.firstinspires.ftc.team2844.helpers.Constants;
 import org.firstinspires.ftc.team2844.helpers.SavedVars;
 import org.firstinspires.ftc.team2844.helpers.Subsystems;
 import org.firstinspires.ftc.team2844global.GlobalConstants;
@@ -33,6 +32,7 @@ public abstract class AutoBase extends CommandOpMode {
         MatchInfo.changeAlliance(alliance());
         MatchInfo.changeSide(target());
         subsystems = new Subsystems(hardwareMap, startingPose(), target);
+        subsystems.detection.startFrontCamera();
 
         //Keeps the turret tracking the entire auto
         turretCmd = new DefaultTurretCmd(subsystems.turret, subsystems.vision);
@@ -50,6 +50,7 @@ public abstract class AutoBase extends CommandOpMode {
                         subsystems.intake.stopIntake();
                         subsystems.transfer.stop();
                         subsystems.transfer.closeGates();
+                        subsystems.detection.stopCameras();
                         turretCmd.setTrack(false);
                     })
                     .andThen(new GoToCmd(subsystems.drive,

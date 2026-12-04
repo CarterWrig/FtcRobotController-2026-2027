@@ -13,6 +13,12 @@ import org.firstinspires.ftc.team2844.helpers.SavedVars;
 import org.firstinspires.ftc.team2844.helpers.Subsystems;
 import org.firstinspires.ftc.team2844global.GlobalConstants;
 import org.firstinspires.ftc.team2844global.MatchInfo;
+import org.firstinspires.ftc.team2844global.vision.Ball;
+import org.firstinspires.ftc.team2844global.vision.Camera;
+import org.firstinspires.ftc.vision.opencv.ColorBlobLocatorProcessor;
+
+import java.util.List;
+import java.util.Locale;
 
 public abstract class TestingTeleOp extends CommandOpMode {
     protected Subsystems subsystems;
@@ -29,7 +35,7 @@ public abstract class TestingTeleOp extends CommandOpMode {
         MatchInfo.changeTarget(target);
         startPose = new Pose(0,0,0);
 
-        subsystems = new Subsystems(hardwareMap, startPose, target);
+        subsystems = new Subsystems(hardwareMap, startPose, target, true);
         container = new TestingContainer(subsystems, new CommandGamepad(gamepad1), new CommandGamepad(gamepad2));
 
         //set up the field on panels
@@ -145,6 +151,15 @@ public abstract class TestingTeleOp extends CommandOpMode {
                 telemetryBus.put("Expected Turret Degrees(fed heading) .", subsystems.turret.getRobotTargetDegrees(subsystems.drive.getPose().x(), subsystems.drive.getPose().y(), subsystems.drive.getNormalHeadingDegrees()));
                 telemetryBus.put("Turret Multiplier                    .", container.turretArray[container.turretMultiplier]);
                 break;
+            case VISION:
+                Pose visionPose = subsystems.drive.getPose();
+                telemetryBus.put("Robot Pose   .", String.format(Locale.US, "x %.1f  y %.1f  heading %.1f", visionPose.x(), visionPose.y(), Math.toDegrees(visionPose.heading())));
+                telemetryBus.put("All Alive    .", subsystems.detection.allActive());
+                cameraTelemetry("Front", subsystems.detection.frontCamera, true);
+                cameraTelemetry("Right", subsystems.detection.rightCamera, false);
+                cameraTelemetry("Left ", subsystems.detection.leftCamera, false);
+                ballTelemetry(visionPose);
+                break;
         }
     }
 
@@ -152,6 +167,75 @@ public abstract class TestingTeleOp extends CommandOpMode {
     public void stop() {
         SavedVars.reset();
         super.stop();
+    }
+
+    /* ---------- VISION telemetry helpers ---------- */
+    private static final int MAX_BLOB_LINES = 3;
+    private static final int MAX_BALL_LINES = 5;
+
+    /**State, FPS, frame age and blob counts for one camera. With details, also the biggest blobs' pixel data and distances.*/
+    private void cameraTelemetry(String name, Camera camera, boolean details){
+        List<ColorBlobLocatorProcessor.Blob> pollen = camera.getPollenBlobs();
+        List<ColorBlobLocatorProcessor.Blob> nectar = camera.getNectarBlobs();
+        telemetryBus.put("---- " + name + " camera ----", "");
+        telemetryBus.put(name + " State     .", camera.getCameraState().toString());
+        telemetryBus.put(name + " Alive     .", camera.isAlive() + "  (enabled " + camera.isEnabled() + ")");
+        telemetryBus.put(name + " FPS       .", String.format(Locale.US, "%.1f", camera.getFps()));
+        telemetryBus.put(name + " Frame Age .", String.format(Locale.US, "%.0f ms", camera.getMsSinceNewFrame()));
+        telemetryBus.put(name + " Controls  .", camera.areControlsSet() ? "set" : "not set yet");
+        telemetryBus.put(name + " Blobs     .", "pollen " + size(pollen) + "  nectar " + size(nectar));
+        if(details){
+            blobTelemetry(name + " Pollen", camera, pollen, GlobalConstants.POLLEN);
+            blobTelemetry(name + " Nectar", camera, nectar, nectarID());
+        }
+    }
+
+    /**Pixel center, size, shape and distance from the camera for the biggest few blobs (the processor sorts biggest first).*/
+    private void blobTelemetry(String label, Camera camera, List<ColorBlobLocatorProcessor.Blob> blobs, int id){
+        if(blobs == null) return;
+        for(int i = 0; i < Math.min(blobs.size(), MAX_BLOB_LINES); i++){
+            ColorBlobLocatorProcessor.Blob b = blobs.get(i);
+            double forward = camera.getForwardInches(b, id);
+            double right = camera.getHorizontalInches(b, forward, id);
+            telemetryBus.put(label + " " + (i + 1) + " Pixels .", String.format(Locale.US, "x %.0f  y %.0f  r %.0f  area %d",
+                    b.getCircle().getX(), b.getCircle().getY(), b.getCircle().getRadius(), b.getContourArea()));
+            telemetryBus.put(label + " " + (i + 1) + " Shape  .", String.format(Locale.US, "circularity %.2f  aspect %.2f  density %.2f",
+                    b.getCircularity(), b.getAspectRatio(), b.getDensity()));
+            telemetryBus.put(label + " " + (i + 1) + " Inches .", String.format(Locale.US, "forward %.1f  right %.1f (from the camera)", forward, right));
+        }
+    }
+
+    /**The tracked balls DetectionSubsystem returns, closest first.*/
+    private void ballTelemetry(Pose pose){
+        List<Ball> balls = subsystems.detection.getVisibleBalls(MatchInfo.alliance, pose);
+        telemetryBus.put("---- Visible balls (tracked) ----", "");
+        telemetryBus.put("Ball Count  .", balls.size());
+        for(int i = 0; i < Math.min(balls.size(), MAX_BALL_LINES); i++){
+            Ball b = balls.get(i);
+            telemetryBus.put("Ball " + (i + 1) + "      .", String.format(Locale.US, "%s  track %d  x %.1f  y %.1f  dist %.1f",
+                    colorName(b.getColorID()), b.getTrackID(), b.getPose().x(), b.getPose().y(), b.distance(pose)));
+        }
+    }
+
+    private int nectarID(){
+        return (MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE) ? GlobalConstants.BLUE_NECTAR : GlobalConstants.RED_NECTAR;
+    }
+
+    private static int size(List<?> list){
+        return (list == null) ? 0 : list.size();
+    }
+
+    private static String colorName(int id){
+        switch (id){
+            case GlobalConstants.POLLEN:
+                return "Pollen";
+            case GlobalConstants.BLUE_NECTAR:
+                return "Blue";
+            case GlobalConstants.RED_NECTAR:
+                return "Red";
+            default:
+                return "?";
+        }
     }
 
     private void updatePanelsField(){

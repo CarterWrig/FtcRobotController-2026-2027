@@ -20,7 +20,7 @@ import org.firstinspires.ftc.team2844global.GlobalConstants;
 import org.firstinspires.ftc.team2844global.MatchInfo;
 
 public class TestingContainer {
-    public enum Cycle {DRIVE, PIDF, SHOOTING, TURRET}
+    public enum Cycle {DRIVE, PIDF, SHOOTING, TURRET, VISION}
     boolean nextState = false;
     boolean previousState = false;
     double velocity, hoodPos;
@@ -127,10 +127,15 @@ public class TestingContainer {
                 //!TURRET State
                 .state(Cycle.TURRET, new InstantCommand(() ->defaultTurretCmd.setTrack(true)))
 
+                .onEnter(Cycle.VISION, subsystems.detection::startFrontCamera)
+                .state(Cycle.VISION, new InstantCommand(()->{}))
+                .onExit(Cycle.VISION, subsystems.detection::stopFrontCamera)
+
                 //?Transition forward
                 .transition(Cycle.DRIVE,  Cycle.PIDF, () -> nextState)
                 .transition(Cycle.PIDF, Cycle.SHOOTING, () -> nextState)
                 .transition(Cycle.SHOOTING, Cycle.TURRET, () -> nextState)
+                .transition(Cycle.TURRET, Cycle.VISION, () -> nextState)
 
                 .onTransition((from, to) -> nextState = false)
 
@@ -138,6 +143,7 @@ public class TestingContainer {
                 .transition(Cycle.PIDF,  Cycle.DRIVE, () -> previousState)
                 .transition(Cycle.SHOOTING, Cycle.PIDF, () -> previousState)
                 .transition(Cycle.TURRET, Cycle.SHOOTING, () -> previousState)
+                .transition(Cycle.VISION, Cycle.TURRET, () -> previousState)
 
                 .onTransition((from, to) -> previousState = false);
 
