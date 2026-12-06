@@ -25,7 +25,7 @@ public class ShooterSubsystem extends FtcSubsystem {
         super(hardwareMap);
 
         pidf = new PIDF(config.kP,config.kI,config.kD,config.kS,config.kV );
-        this.motorName = config.motorName;
+        this.motorName = config.motor1Name;
 
         shooter = new MotorEx(hardwareMap, motorName);
         shooter.setZeroPowerBehavior(Motor.ZeroPowerBehavior.FLOAT);

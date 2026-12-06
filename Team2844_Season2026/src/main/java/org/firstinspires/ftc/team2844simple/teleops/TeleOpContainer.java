@@ -1,8 +1,8 @@
 package org.firstinspires.ftc.team2844simple.teleops;
 
-import com.pedropathing.api.Paths;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.Gamepad;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.vcs.valleylib.core.command.Command;
 import com.vcs.valleylib.core.command.Commands;
 import com.vcs.valleylib.core.command.InstantCommand;
@@ -20,8 +20,6 @@ import org.firstinspires.ftc.team2844simple.helpers.Constants;
 import org.firstinspires.ftc.team2844simple.helpers.Subsystems;
 import org.firstinspires.ftc.team2844global.GlobalConstants;
 import org.firstinspires.ftc.team2844global.MatchInfo;
-
-import java.util.function.Supplier;
 
 public class TeleOpContainer extends RobotContainer {
     public enum Cycle {IDLE, INTAKE, PREPARE, SHOOT, OUTTAKE}
@@ -57,6 +55,7 @@ public class TeleOpContainer extends RobotContainer {
 
     final Pose resetPose;
     final Pose shootPose;
+    private ElapsedTime transferTimer = new ElapsedTime(ElapsedTime.Resolution.MILLISECONDS);
 
     public TeleOpContainer(Subsystems subsystems, Gamepad gamepad1, Gamepad gamepad2) {
         this.subsystems = subsystems;
@@ -90,6 +89,7 @@ public class TeleOpContainer extends RobotContainer {
 
         Trigger readyToShoot = shootButton
                         .and(subsystems.pollen::atVelocity);
+        Trigger runTransfer = new Trigger(()-> transferTimer.milliseconds() < 1500);
 
         teleOpCycle = new StateMachine<>(Cycle.IDLE) //initial state
                 /*--- states ---*/
@@ -98,11 +98,20 @@ public class TeleOpContainer extends RobotContainer {
                     subsystems.transfer::closeGates)
                 .state(Cycle.IDLE, () -> {
                     subsystems.intake.stopIntake();
-                    subsystems.transfer.transfer();
                     subsystems.pollen.idleShoot();
+                    runTransfer.whileTrue(new InstantCommand(subsystems.transfer::transfer))
+                            .onFalse(subsystems.transfer::stop);
                 })
                 //?INTAKE: turn on the intake
-                .state(Cycle.INTAKE, subsystems.intake::intake)
+                .state(Cycle.INTAKE, new InstantCommand(()->{
+                    subsystems.intake.intake();
+                    if(teleOpCycle.getTimeInState() > 0.3
+                            &&subsystems.intake.getCurrent() > subsystems.intake.getAverageCurrent() + (Constants.CURRENT_THRESHOLD *(subsystems.getVoltage()/12.0))){
+                        transferTimer.reset();
+                    }
+                    runTransfer.whileTrue(new InstantCommand(subsystems.transfer::transfer))
+                            .onFalse(subsystems.transfer::stop);
+                }))
 
                 //?PREPARE: turn off transfer, open gates, aim the turret to the target, spinup both shooters
                 .onEnter(Cycle.PREPARE, () -> {
@@ -203,6 +212,16 @@ public class TeleOpContainer extends RobotContainer {
         parkButton.whileTrue(
                 new GoToCmd(subsystems.drive,
                         () ->subsystems.drive.autoRoute(subsystems.drive.getPose(), AutoPaths.park(AutoPaths.getField())), 1.0)
+                        .andThen(Commands.run(() -> {}, subsystems.drive))
+        );
+
+        goToButton.whileTrue(
+                new GoToCmd(subsystems.drive,
+                        () ->subsystems.drive.autoRoute(subsystems.drive.getPose(),
+                                (MatchInfo.side == GlobalConstants.BACK_SIDE)
+                                        ? AutoPaths.backShoot(MatchInfo.alliance)
+                                        : AutoPaths.audienceShoot(MatchInfo.alliance)), 1.0)
+                        .andThen(new TurnToCmd(subsystems.drive, subsystems.drive.getTargetHeadingRadians()))
                         .andThen(Commands.run(() -> {}, subsystems.drive))
         );
     }

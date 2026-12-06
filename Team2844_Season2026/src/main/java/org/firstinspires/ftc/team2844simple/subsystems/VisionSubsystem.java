@@ -15,14 +15,29 @@ public class VisionSubsystem extends FtcSubsystem {
     private int pipeline;
     public VisionSubsystem(HardwareMap hardwareMap) {
         super(hardwareMap);
-        limelight = hardwareMap.get(Limelight3A.class, Constants.CHLL);
-        limelight.start();
-        latestResult = limelight.getLatestResult();
+        Limelight3A found = null;
+        try {
+            found = hardwareMap.get(Limelight3A.class, Constants.CHLL);
+        } catch (IllegalArgumentException e) {
+            //no Limelight in the robot configuration, so everything returns NO_LL instead of crashing
+        }
+        limelight = found;
+        if(limelight != null){
+            limelight.start();
+            latestResult = limelight.getLatestResult();
+        }
+    }
+
+    /**True if a Limelight is in the robot configuration. It doesn't prove it is plugged in, valid() covers that.*/
+    public boolean isConnected(){
+        return limelight != null;
     }
 
     public void setPipeline(int pipeline){
         this.pipeline = pipeline;
-        limelight.pipelineSwitch(pipeline);
+        if(limelight != null){
+            limelight.pipelineSwitch(pipeline);
+        }
     }
 
     public int getPipeline(){
@@ -49,7 +64,8 @@ public class VisionSubsystem extends FtcSubsystem {
     }
 
     public boolean valid(){
-        return latestResult != null
+        return limelight != null
+                && latestResult != null
                 && latestResult.isValid()
                 && !latestResult.getFiducialResults().isEmpty()
                 && latestResult.getStaleness() < 200;
@@ -60,6 +76,6 @@ public class VisionSubsystem extends FtcSubsystem {
         if(getPipeline() != MatchInfo.target){
             setPipeline(MatchInfo.target);
         }
-        latestResult = limelight.getLatestResult();
+        latestResult = (limelight != null) ? limelight.getLatestResult() : null;
     }
 }

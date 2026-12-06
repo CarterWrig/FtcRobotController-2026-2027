@@ -1,10 +1,13 @@
 package org.firstinspires.ftc.team2844simple.subsystems;
 
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.vcs.valleylib.ftc.hardware.FtcSubsystem;
+
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.team2844simple.helpers.Constants;
 
 public class TransferSubsystem extends FtcSubsystem {
@@ -43,6 +46,10 @@ public class TransferSubsystem extends FtcSubsystem {
         transferMotor.setPower(-Constants.TRANSFER_SPEED);
     }
 
+    /** Returns the current of the motor in milliamps*/
+    public double getCurrent(){
+        return ((DcMotorEx)transferMotor).getCurrent(CurrentUnit.MILLIAMPS);
+    }
 
     public void openTransferGates(){
         gate1.setPosition(Constants.OPEN_GATE);
@@ -83,5 +90,6 @@ public class TransferSubsystem extends FtcSubsystem {
 
     @Override
     public void periodic() {
+
     }
 }

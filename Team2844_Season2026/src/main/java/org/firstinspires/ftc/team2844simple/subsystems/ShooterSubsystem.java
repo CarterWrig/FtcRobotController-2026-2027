@@ -14,19 +14,26 @@ import org.firstinspires.ftc.team2844simple.helpers.Constants;
 import org.firstinspires.ftc.team2844global.GlobalConstants;
 
 public class ShooterSubsystem extends FtcSubsystem {
-    MotorEx shooter;
+    MotorEx shooter, hoodShooter;
     public PIDF pidf;
     private double distance;
-    private final String motorName;
+    private final String motor1Name, motor2Name;
 
     private double targetVelocity;
     public ShooterSubsystem(HardwareMap hardwareMap, ShooterConfig config){
         super(hardwareMap);
 
         pidf = new PIDF(config.kP,config.kI,config.kD,config.kS,config.kV );
-        this.motorName = config.motorName;
+        this.motor1Name = config.motor1Name;
+        this.motor2Name = config.motor2Name;
 
-        shooter = new MotorEx(hardwareMap, motorName);
+        hoodShooter = new MotorEx(hardwareMap, motor2Name);
+        hoodShooter.setZeroPowerBehavior(Motor.ZeroPowerBehavior.FLOAT);
+        hoodShooter.setInverted(false);
+        hoodShooter.setRunMode(Motor.RunMode.RawPower);
+
+
+        shooter = new MotorEx(hardwareMap, motor1Name);
         shooter.setZeroPowerBehavior(Motor.ZeroPowerBehavior.FLOAT);
         shooter.setInverted(false);
         shooter.setRunMode(Motor.RunMode.VelocityControl);
@@ -186,7 +193,7 @@ public class ShooterSubsystem extends FtcSubsystem {
     @NonNull
     @Override
     public String toString() {
-        return motorName;
+        return motor1Name;
     }
 
     public void changePIDF(PIDF pidf){
@@ -197,5 +204,11 @@ public class ShooterSubsystem extends FtcSubsystem {
 
     public PIDF getPIDF(){
         return new PIDF(pidf.kP, pidf.kI, pidf.kD, pidf.kS, pidf.kV);
+    }
+
+
+    @Override
+    public void periodic() {
+        hoodShooter.set(shooter.get());
     }
 }

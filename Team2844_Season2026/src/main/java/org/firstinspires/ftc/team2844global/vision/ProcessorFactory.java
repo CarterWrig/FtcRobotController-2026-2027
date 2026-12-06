@@ -16,22 +16,22 @@ import org.opencv.core.Scalar;
 @Config
 public class ProcessorFactory {
     ColorBlobLocatorProcessor.Builder processor;
-    public static double MIN_AREA = 100;
+    public static double MIN_AREA = 700;
     public static double MAX_AREA = 50000;
 
-    public static double MIN_CIRCULAR = 0.7;
+    public static double MIN_CIRCULAR = 0.5;
     public static double MAX_CIRCULAR = 1.0;
 
     public static double MIN_ASPECT = 1.0;
-    public static double MAX_ASPECT = 1.5;
+    public static double MAX_ASPECT = 2.5;
     public ProcessorFactory(boolean testing){
         processor = new ColorBlobLocatorProcessor.Builder()
                 .setContourMode(ColorBlobLocatorProcessor.ContourMode.EXTERNAL_ONLY)
-                .setRoi(ImageRegion.asUnityCenterCoordinates(-1, 0.5, 1, -1))
+                .setRoi(ImageRegion.asUnityCenterCoordinates(-1, 1.0, 1, -1))
                 .setBlurSize(3)
                 .setMorphOperationType(ColorBlobLocatorProcessor.MorphOperationType.OPENING)
-                .setErodeSize(4)
-                .setDilateSize(4)
+                .setErodeSize(5)
+                .setDilateSize(3)
                 .setDrawContours(testing)
                 .setBoxFitColor(Color.GREEN)
                 .setRoiColor(Color.WHITE);

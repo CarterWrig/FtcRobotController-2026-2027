@@ -11,7 +11,6 @@ import com.vcs.valleylib.ftc.opmode.CommandOpMode;
 
 import org.firstinspires.ftc.team2844simple.commands.drive.GoToCmd;
 import org.firstinspires.ftc.team2844simple.commands.drive.TurnToCmd;
-import org.firstinspires.ftc.team2844simple.helpers.Constants;
 import org.firstinspires.ftc.team2844simple.helpers.SavedVars;
 import org.firstinspires.ftc.team2844simple.helpers.Subsystems;
 import org.firstinspires.ftc.team2844global.GlobalConstants;
@@ -34,6 +33,7 @@ public abstract class AutoBase extends CommandOpMode {
         MatchInfo.changeAlliance(alliance());
         MatchInfo.changeSide(target());
         subsystems = new Subsystems(hardwareMap, startingPose(), target);
+        subsystems.detection.startCamera();
 
         //setup the field on panels
         panelsField = PanelsField.INSTANCE.getField();
@@ -50,6 +50,7 @@ public abstract class AutoBase extends CommandOpMode {
                         subsystems.intake.stopIntake();
                         subsystems.transfer.stop();
                         subsystems.transfer.closeGates();
+                        subsystems.detection.stopCamera();
                     }))
                     .andThen(new GoToCmd(subsystems.drive,
                             ()->subsystems.drive.autoRoute(subsystems.drive.getPose(), AutoPaths.park(field())))

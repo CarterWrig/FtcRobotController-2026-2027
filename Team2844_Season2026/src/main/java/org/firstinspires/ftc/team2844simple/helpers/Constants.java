@@ -33,6 +33,7 @@ public class Constants {
 
     // ?----- intake and transfer -----
     public static double INTAKE_SPEED = 1.0;
+    public static double OUTTAKE_SPEED = -0.2;
     public static double TRANSFER_SPEED = 0.6;
     public static double FAST_TRANSFER = 1.0;
 
@@ -119,6 +120,9 @@ public class Constants {
         return safe;
     }
 
+    /* ---------- OTHER ---------- */
+    public static double CURRENT_THRESHOLD = 1500; //Milliamps
+
 
     /* ---------- Hardware Map Names ---------- */
     //Control Hub
@@ -161,8 +165,8 @@ public class Constants {
     // Expansion Hub
     public static final String EHM0 = "intake";
     public static final String EHM1 = "transfer";
-    public static final String EHM2 = "";
-    public static final String EHM3 = "pollenShooter";
+    public static final String EHM2 = "shooter2";
+    public static final String EHM3 = "shooter1";
 
 
     public static final String EHS0 = "gate2";

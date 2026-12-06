@@ -5,10 +5,12 @@ package org.firstinspires.ftc.team2844global;
  * */
 public  class ShooterConfig{
     public final double kP, kI, kD, kS, kV;
-    public final String motorName;
+    public final String motor1Name;
+    public final String motor2Name;
     public final String servoName;
-    public ShooterConfig(String motorName, String servoName, double kP, double kI, double kD, double kS, double kV){
-        this.motorName = motorName;
+    public ShooterConfig(String motorName, String motor2Name, String servoName, double kP, double kI, double kD, double kS, double kV){
+        this.motor1Name = motorName;
+        this.motor2Name = motor2Name;
         this.servoName = servoName;
         this.kP = kP;
         this.kI = kI;
@@ -17,13 +19,11 @@ public  class ShooterConfig{
         this.kV = kV;
     }
 
+    public ShooterConfig(String motor1Name, String motor2Name, String servoName, PIDF pidf){
+        this(motor1Name, motor2Name, servoName,pidf.kP,pidf.kI, pidf.kD, pidf.kS, pidf.kV);
+    }
+
     public ShooterConfig(String motorName, String servoName, PIDF pidf){
-        this.motorName = motorName;
-        this.servoName = servoName;
-        this.kP = pidf.kP;
-        this.kI = pidf.kI;
-        this.kD = pidf.kD;
-        this.kS = pidf.kS;
-        this.kV = pidf.kV;
+        this(motorName, "", servoName, pidf);
     }
 }

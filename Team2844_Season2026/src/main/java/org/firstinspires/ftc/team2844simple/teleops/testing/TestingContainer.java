@@ -19,7 +19,7 @@ import org.firstinspires.ftc.team2844global.GlobalConstants;
 import org.firstinspires.ftc.team2844global.MatchInfo;
 
 public class TestingContainer {
-    public enum Cycle {DRIVE, PIDF, SHOOTING}
+    public enum Cycle {DRIVE, PIDF, SHOOTING, VISION}
     boolean nextState = false;
     boolean previousState = false;
     double velocity;
@@ -107,15 +107,22 @@ public class TestingContainer {
                     subsystems.pollen.shoot(0.0);
                 })
 
+                //!VISION State
+                .onEnter(Cycle.VISION, subsystems.detection::startCamera)
+                .state(Cycle.VISION, new InstantCommand(()->{}))
+                .onExit(Cycle.VISION, subsystems.detection::stopCamera)
+
                 //?Transition forward
                 .transition(Cycle.DRIVE,  Cycle.PIDF, () -> nextState)
                 .transition(Cycle.PIDF, Cycle.SHOOTING, () -> nextState)
+                .transition(Cycle.SHOOTING, Cycle.VISION, () -> nextState)
 
                 .onTransition((from, to) -> nextState = false)
 
                 //?Transition backward
                 .transition(Cycle.PIDF,  Cycle.DRIVE, () -> previousState)
                 .transition(Cycle.SHOOTING, Cycle.PIDF, () -> previousState)
+                .transition(Cycle.VISION, Cycle.SHOOTING, () -> previousState)
 
                 .onTransition((from, to) -> previousState = false);
 

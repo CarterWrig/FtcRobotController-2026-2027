@@ -2,6 +2,7 @@ package org.firstinspires.ftc.team2844global.vision;
 
 import android.util.Size;
 
+import com.bylazar.camerastream.PanelsCameraStream;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -10,6 +11,8 @@ import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.ExposureControl;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.FocusControl;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.GainControl;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.WhiteBalanceControl;
+import org.firstinspires.ftc.robotcore.external.stream.CameraStreamSource;
 import org.firstinspires.ftc.team2844global.GlobalConstants;
 import org.firstinspires.ftc.team2844global.MatchInfo;
 import org.firstinspires.ftc.vision.VisionPortal;
@@ -36,13 +39,14 @@ public class Camera {
     private final long EXPOSURE_MS;
     private final int GAIN;
     boolean enabled;
+    private boolean liveView;
     private boolean newBlobs = false;
     private boolean controlsSet = false;
     VisionPortal camera;
-    List<ColorBlobLocatorProcessor.Blob> lastBlobs;
-    List<ColorBlobLocatorProcessor.Blob> pollenBlobs;
-    List<ColorBlobLocatorProcessor.Blob> nectarBlobs;
-    List<ColorBlobLocatorProcessor.Blob> blobs;
+    List<ColorBlobLocatorProcessor.Blob> lastBlobs = new ArrayList<>();
+    List<ColorBlobLocatorProcessor.Blob> pollenBlobs = new ArrayList<>();
+    List<ColorBlobLocatorProcessor.Blob> nectarBlobs = new ArrayList<>();
+    List<ColorBlobLocatorProcessor.Blob> blobs = new ArrayList<>();
     ElapsedTime timer = new ElapsedTime(ElapsedTime.Resolution.MILLISECONDS);
     List<Ball> frozenPollen = new ArrayList<>();
     List<Ball> frozenNectar = new ArrayList<>();
@@ -66,6 +70,8 @@ public class Camera {
         EXPOSURE_MS = b.EXPOSURE_MS;
         GAIN = b.GAIN;
 
+        liveView = b.testing;
+
         ProcessorFactory factory = new ProcessorFactory(b.testing);
         pollenProcessor = factory.getYellowProcessor();
         blueProcessor = factory.getBlueProcessor();
@@ -74,13 +80,19 @@ public class Camera {
         camera = new VisionPortal.Builder()
                 .setCamera(hardwareMap.get(WebcamName.class, b.name))
                 .setCameraResolution(new Size(CAMERA_WIDTH, CAMERA_HEIGHT))   // android.util.Size
-                .setStreamFormat(VisionPortal.StreamFormat.YUY2)              // or MJPEG to save USB bandwidth
+                .setStreamFormat(VisionPortal.StreamFormat.MJPEG)              // MJPEG to save USB bandwidth, the cable can't handle the other type ;(
                 .addProcessors(pollenProcessor, (MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE) ? blueProcessor: redProcessor)
-                .enableLiveView(b.testing)          // preview on the RC screen; off in matches
-                .setAutoStopLiveView(true)          // stops the preview automatically if no processors are enabled
-                .setAutoStartStreamOnBuild(false)
+                .enableLiveView(b.testing)          // preview on the screen; off in matches
+                .setAutoStartStreamOnBuild(true)
                 .build();
+        camera.setProcessorEnabled(pollenProcessor, true);
+        camera.setProcessorEnabled((MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE) ? blueProcessor: redProcessor, true);
+        if(b.testing){
+            camera.resumeLiveView();
+            PanelsCameraStream.INSTANCE.startStream(camera, 30);
+        }
         enabled = true;
+
     }
 
     public double getForwardInches(ColorBlobLocatorProcessor.Blob blob, int id){
@@ -223,6 +235,11 @@ public class Camera {
         return nectarBlobs;
     }
 
+    public double whiteBalance(){
+        WhiteBalanceControl whiteBalance = camera.getCameraControl(WhiteBalanceControl.class);
+        return whiteBalance.getWhiteBalanceTemperature();
+    }
+
     private void setControls(){
         if(!controlsSet && camera.getCameraState() == VisionPortal.CameraState.STREAMING){
             ExposureControl exposure = camera.getCameraControl(ExposureControl.class);
@@ -233,26 +250,31 @@ public class Camera {
             if(focus.getMode() != FocusControl.Mode.Fixed){
                 focus.setMode(FocusControl.Mode.Fixed);
             }
-            /*WhiteBalanceControl whiteBalance = camera.getCameraControl(WhiteBalanceControl.class);
+            WhiteBalanceControl whiteBalance = camera.getCameraControl(WhiteBalanceControl.class);
             if(whiteBalance.getMode() != WhiteBalanceControl.Mode.MANUAL){
                 whiteBalance.setMode(WhiteBalanceControl.Mode.MANUAL);
-            }*/
+            }
             controlsSet = exposure.setExposure(EXPOSURE_MS, TimeUnit.MILLISECONDS)
                     && camera.getCameraControl(GainControl.class).setGain(GAIN)
                     && focus.setFocusLength(15.0)
-            /*&& whiteBalance.setWhiteBalanceTemperature()*/;
+                    && whiteBalance.setWhiteBalanceTemperature(2988);
         }
     }
 
     private void processBlobs(){
-        pollenBlobs = pollenProcessor.getBlobs();
-        nectarBlobs = ((MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE) ? blueProcessor: redProcessor).getBlobs();
-        blobs = new ArrayList<>(pollenBlobs);
-        blobs.addAll(nectarBlobs);
-        if(pollenBlobs != lastBlobs){
-            lastBlobs = pollenBlobs;
-            newBlobs = true;
-            timer.reset();
+        if(camera.getCameraState() == VisionPortal.CameraState.STREAMING) {
+
+            pollenBlobs = pollenProcessor.getBlobs();
+            nectarBlobs = ((MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE) ? blueProcessor : redProcessor).getBlobs();
+            blobs = new ArrayList<>(pollenBlobs);
+            blobs.addAll(nectarBlobs);
+            if (pollenBlobs != lastBlobs) {
+                lastBlobs = pollenBlobs;
+                newBlobs = true;
+                timer.reset();
+            } else {
+                newBlobs = false;
+            }
         } else {
             newBlobs = false;
         }
@@ -260,19 +282,25 @@ public class Camera {
 
     private void openOrClosed(){
         if(enabled){
-            if(camera.getCameraState() == VisionPortal.CameraState.CAMERA_DEVICE_READY)
+            if(camera.getCameraState() == VisionPortal.CameraState.CAMERA_DEVICE_READY || camera.getCameraState() == VisionPortal.CameraState.STOPPING_STREAM) {
+                if(liveView){
+                    camera.resumeLiveView();
+                }
                 camera.resumeStreaming();
+            }
         } else {
-            if(camera.getCameraState() == VisionPortal.CameraState.STREAMING)
+            if(camera.getCameraState() == VisionPortal.CameraState.STREAMING || camera.getCameraState() == VisionPortal.CameraState.STARTING_STREAM) {
+                if(liveView){
+                    camera.stopLiveView();
+                }
                 camera.stopStreaming();
+            }
         }
     }
 
     public void periodic(){
-        setControls();
-
-        processBlobs();
-
         openOrClosed();
+        setControls();
+        processBlobs();
     }
 }

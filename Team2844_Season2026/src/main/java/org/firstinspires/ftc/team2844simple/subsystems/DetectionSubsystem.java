@@ -20,39 +20,25 @@ public class DetectionSubsystem extends FtcSubsystem {
     /**How far a ball can move between two camera frames and still count as the same ball, in inches.
      * Too small loses fast balls, too big mixes up balls that are close together.*/
     private final double MAX_MATCH_DISTANCE = 5.0; //TODO tune
-    private final CameraBuilder frontBuilder, rightBuilder, leftBuilder, commonBuilder;
-    public final Camera frontCamera, rightCamera, leftCamera;
+    private final CameraBuilder frontBuilder, commonBuilder;
+    public final Camera frontCamera;
     List<Ball> allBalls;
 
     public DetectionSubsystem(HardwareMap hardwareMap, boolean testing){
         super(hardwareMap);
         commonBuilder = new CameraBuilder("")
                 .resolution(640,360)
-                .tilt(30.0)
+                .tilt(15.0)
                 .fov(42.4, 69.2);
 
         frontBuilder = commonBuilder.copy()
                 .name("frontCamera")
-                .heightOnRobot(6.0)
-                .offset(6.0, 0.0)
+                .heightOnRobot(7.5)
+                .offset(7.0, 0.25)
                 .direction(0.0)
                 .testing(testing);
 
-        rightBuilder = commonBuilder.copy()
-                .name("rightCamera")
-                .heightOnRobot(8.0)
-                .offset(0.0, 7.0)
-                .direction(-90.0);
-
-        leftBuilder = commonBuilder.copy()
-                .name("leftCamera")
-                .heightOnRobot(8.0)
-                .offset(0.0, -7.0)
-                .direction(90.0);
-
         frontCamera = frontBuilder.build(hardwareMap);
-        rightCamera = rightBuilder.build(hardwareMap);
-        leftCamera = leftBuilder.build(hardwareMap);
 
         allBalls = new ArrayList<>();
     }
@@ -61,40 +47,16 @@ public class DetectionSubsystem extends FtcSubsystem {
         this(hardwareMap, false);
     }
 
-    public void startCameras(){
-        frontCamera.resumeCamera();
-        rightCamera.resumeCamera();
-        leftCamera.resumeCamera();
-    }
-
-    public void stopCameras(){
-        frontCamera.stopCamera();
-        rightCamera.stopCamera();
-        leftCamera.stopCamera();
-    }
-
-    public void startFrontCamera(){
+    public void startCamera(){
         frontCamera.resumeCamera();
     }
 
-    public void stopFrontCamera(){
+    public void stopCamera(){
         frontCamera.stopCamera();
     }
 
-    public void startSideCameras(){
-        rightCamera.resumeCamera();
-        leftCamera.resumeCamera();
-    }
-
-    public void stopSideCameras(){
-        rightCamera.stopCamera();
-        leftCamera.stopCamera();
-    }
-
-    public boolean allActive(){
-        return frontCamera.isAlive()
-                && rightCamera.isAlive()
-                && leftCamera.isAlive();
+    public boolean active(){
+        return frontCamera.isAlive();
     }
 
     /**One possible match between an old ball and a new ball, used by setTrackIDs.*/
@@ -162,12 +124,6 @@ public class DetectionSubsystem extends FtcSubsystem {
         if(frontCamera.isAlive()){
             balls.addAll(frontCamera.getAllBalls(currentPose, alliance));
         }
-        if(rightCamera.isAlive()){
-            balls.addAll(rightCamera.getAllBalls(currentPose, alliance));
-        }
-        if(leftCamera.isAlive()){
-            balls.addAll(leftCamera.getAllBalls(currentPose, alliance));
-        }
 
         List<Ball> currentTracked = track(balls, currentPose);
         return sortClosest(currentPose, currentTracked);
@@ -202,8 +158,6 @@ public class DetectionSubsystem extends FtcSubsystem {
         //remove stale balls
         allBalls.removeIf(b -> b.getSinceSeen() > 2000);
         frontCamera.periodic();
-        rightCamera.periodic();
-        leftCamera.periodic();
     }
 
     /* =====================================================================================

@@ -111,7 +111,7 @@ public class DriveSubsystem extends PedroSubsystem {
 
     /**
      * Field heading (radians, -PI to PI) the robot has to face for its front to point at
-     * the current target (MatchInfo.targetX / targetY). The shooter is on the front of the robot.
+     * the current target (MatchInfo.targetX / targetY).
      */
     public double getTargetHeadingRadians(){
         Pose pose = follower.pose();

@@ -187,28 +187,28 @@ public class GlobalConstants {
 
     /* ---------- VISION ---------- */
     //?BLUE
-    public static final double MIN_BLUE_Y = 16;
-    public static final double MIN_BLUE_Cr = 0;
-    public static final double MIN_BLUE_Cb = 155;
-    public static final double MAX_BLUE_Y = 255;
-    public static final double MAX_BLUE_Cr = 127;
-    public static final double MAX_BLUE_Cb = 255;
+    public static double MIN_BLUE_Y = 16;
+    public static  double MIN_BLUE_Cr = 0;
+    public static  double MIN_BLUE_Cb = 155;
+    public static  double MAX_BLUE_Y = 255;
+    public static  double MAX_BLUE_Cr = 127;
+    public static  double MAX_BLUE_Cb = 255;
 
 
     //!RED
-    public static final double MIN_RED_Y = 32;
-    public static final double MIN_RED_Cr = 176;
-    public static final double MIN_RED_Cb = 0;
-    public static final double MAX_RED_Y = 255;
-    public static final double MAX_RED_Cr = 255;
-    public static final double MAX_RED_Cb = 132;
+    public static double MIN_RED_Y = 32;
+    public static double MIN_RED_Cr = 176;
+    public static double MIN_RED_Cb = 0;
+    public static double MAX_RED_Y = 255;
+    public static double MAX_RED_Cr = 255;
+    public static double MAX_RED_Cb = 132;
 
 
     //-YELLOW
-    public static final double MIN_YELLOW_Y = 32;
-    public static final double MIN_YELLOW_Cr = 128;
-    public static final double MIN_YELLOW_Cb = 0;
-    public static final double MAX_YELLOW_Y = 255;
-    public static final double MAX_YELLOW_Cr = 170;
-    public static final double MAX_YELLOW_Cb = 120;
+    public static double MIN_YELLOW_Y = 32;
+    public static double MIN_YELLOW_Cr = 128;
+    public static double MIN_YELLOW_Cb = 0;
+    public static double MAX_YELLOW_Y = 255;
+    public static double MAX_YELLOW_Cr = 170;
+    public static double MAX_YELLOW_Cb = 120;
 }
