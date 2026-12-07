@@ -54,7 +54,6 @@ public class TeleOpContainer extends RobotContainer {
     CommandFactory factory;
 
     final Pose resetPose;
-    final Pose shootPose;
     private ElapsedTime transferTimer = new ElapsedTime(ElapsedTime.Resolution.MILLISECONDS);
 
     public TeleOpContainer(Subsystems subsystems, Gamepad gamepad1, Gamepad gamepad2) {
@@ -64,9 +63,6 @@ public class TeleOpContainer extends RobotContainer {
                 ?new Pose(144.0-(Constants.ROBOT_LENGTH/2.0), Constants.ROBOT_WIDTH/2.0, Math.toRadians(180.0))
                 :new Pose(Constants.ROBOT_LENGTH/2.0, (144-Constants.ROBOT_WIDTH/2.0), Math.toRadians(0.0));
 
-        shootPose = (MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE)
-                ?new Pose(0.0,0.0,0.0)
-                :new Pose(0.0,0.0,0.0);
 
         this.driver = CommandGamepad.forLogitechF310(gamepad1);
         this.operator = CommandGamepad.forLogitechF310(gamepad2);

@@ -145,7 +145,9 @@ public class Camera {
                 double y = currentPose.y()
                         + (blobForward * Math.sin(headingOffset)) - (blobRight * Math.cos(headingOffset))
                         + (FORWARD_OFFSET * Math.sin(heading) - RIGHT_OFFSET * Math.cos(heading));
-                balls.add(new Ball(new Pose(x, y), id));
+                Ball ball = new Ball(new Pose(x, y), id);
+                ball.setBlob(blobs.get(j));
+                balls.add(ball);
             }
             postFilter(balls);
             if(id == GlobalConstants.POLLEN){
@@ -296,6 +298,10 @@ public class Camera {
                 camera.stopStreaming();
             }
         }
+    }
+
+    public boolean isNewBlobs(){
+        return newBlobs;
     }
 
     public void periodic(){

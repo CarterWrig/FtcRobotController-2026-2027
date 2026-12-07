@@ -4,10 +4,12 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.team2844global.GlobalConstants;
+import org.firstinspires.ftc.vision.opencv.ColorBlobLocatorProcessor;
 
 public class Ball {
     private static int ballID = 0;
     private Pose currentPose;
+    private ColorBlobLocatorProcessor.Blob blob; //the camera blob this ball was last seen as (for telemetry), null if it didn't come from a camera
     private final double ballRadius;
     private final int colorID;
     private int trackID;
@@ -40,6 +42,11 @@ public class Ball {
         currentPose = p;
     }
 
+    /**The camera blob this ball was last seen as, so telemetry can show its pixels.*/
+    public void setBlob(ColorBlobLocatorProcessor.Blob blob){
+        this.blob = blob;
+    }
+
     public double distance(Ball ball){
         return distance(ball.getPose());
     }
@@ -53,6 +60,11 @@ public class Ball {
     /* ---------- GETTERS ---------- */
     public Pose getPose(){
         return currentPose;
+    }
+
+    /**The camera blob this ball was last seen as, or null if it didn't come from a camera.*/
+    public ColorBlobLocatorProcessor.Blob getBlob(){
+        return blob;
     }
 
     public double getBallRadius(){

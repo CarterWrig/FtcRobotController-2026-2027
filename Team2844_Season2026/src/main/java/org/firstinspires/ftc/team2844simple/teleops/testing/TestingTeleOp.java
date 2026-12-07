@@ -123,8 +123,11 @@ public abstract class TestingTeleOp extends CommandOpMode {
                 Pose visionPose = subsystems.drive.getPose();
                 telemetryBus.put("Robot Pose   .", String.format(Locale.US, "x %.1f  y %.1f  heading %.1f", visionPose.x(), visionPose.y(), Math.toDegrees(visionPose.heading())));
                 telemetryBus.put("All Alive    .", subsystems.detection.active());
-                cameraTelemetry("Front", subsystems.detection.frontCamera, true);
-                ballTelemetry(visionPose);
+                cameraTelemetry("Front", subsystems.detection.frontCamera);
+                List<Ball> visibleBalls = subsystems.detection.getTrackedBalls(MatchInfo.alliance, visionPose);
+
+                followedBallTelemetry(subsystems.detection.frontCamera, visibleBalls);
+                ballTelemetry(visionPose, visibleBalls);
                 break;
         }
     }
@@ -136,11 +139,14 @@ public abstract class TestingTeleOp extends CommandOpMode {
     }
 
     /* ---------- VISION telemetry helpers ---------- */
-    private static final int MAX_BLOB_LINES = 3;
     private static final int MAX_BALL_LINES = 5;
+    /**How long the followed ball can go unseen before the closest ball is followed instead, in ms (same as when DetectionSubsystem forgets a ball).*/
+    private static final double FOLLOW_TIMEOUT_MS = 2000;
+    /**The tracked ball the "Followed" lines show, null until a ball is seen.*/
+    private Ball followedBall = null;
 
-    /**State, FPS, frame age and blob counts for one camera. With details, also the biggest blobs' pixel data and distances.*/
-    private void cameraTelemetry(String name, Camera camera, boolean details){
+    /**State, FPS, frame age and blob counts for one camera.*/
+    private void cameraTelemetry(String name, Camera camera){
         List<ColorBlobLocatorProcessor.Blob> pollen = camera.getPollenBlobs();
         List<ColorBlobLocatorProcessor.Blob> nectar = camera.getNectarBlobs();
         telemetryBus.put("---- " + name + " camera ----", "");
@@ -150,30 +156,57 @@ public abstract class TestingTeleOp extends CommandOpMode {
         telemetryBus.put(name + " Frame Age .", String.format(Locale.US, "%.0f ms", camera.getMsSinceNewFrame()));
         telemetryBus.put(name + " Controls  .", camera.areControlsSet() ? "set" : "not set yet");
         telemetryBus.put(name + " Blobs     .", "pollen " + size(pollen) + "  nectar " + size(nectar));
-        if(details){
-            blobTelemetry(name + " Pollen", camera, pollen, GlobalConstants.POLLEN);
-            blobTelemetry(name + " Nectar", camera, nectar, nectarID());
-        }
     }
 
-    /**Pixel center, size, shape and distance from the camera for the biggest few blobs (the processor sorts biggest first).*/
-    private void blobTelemetry(String label, Camera camera, List<ColorBlobLocatorProcessor.Blob> blobs, int id){
-        if(blobs == null) return;
-        for(int i = 0; i < Math.min(blobs.size(), MAX_BLOB_LINES); i++){
-            ColorBlobLocatorProcessor.Blob b = blobs.get(i);
-            double forward = camera.getForwardInches(b, id);
-            double right = camera.getHorizontalInches(b, forward, id);
-            telemetryBus.put(label + " " + (i + 1) + " Pixels .", String.format(Locale.US, "x %.0f  y %.0f  r %.0f  area %d",
-                    b.getCircle().getX(), b.getCircle().getY(), b.getCircle().getRadius(), b.getContourArea()));
-            telemetryBus.put(label + " " + (i + 1) + " Shape  .", String.format(Locale.US, "circularity %.2f  aspect %.2f  density %.2f",
-                    b.getCircularity(), b.getAspectRatio(), b.getDensity()));
-            telemetryBus.put(label + " " + (i + 1) + " Inches .", String.format(Locale.US, "forward %.1f  right %.1f (from the camera)", forward, right));
+    /**Pixel center, size, shape and distance from the camera for ONE tracked ball. It keeps showing the same ball (same track ID)
+     * instead of whatever blob is biggest, so the lines can't jump to a different object. If that ball isn't seen for
+     * FOLLOW_TIMEOUT_MS, it follows the closest visible ball instead.*/
+    private void followedBallTelemetry(Camera camera, List<Ball> visibleBalls){
+        //is the ball we are following in this frame?
+        Ball inFrame = null;
+        if(followedBall != null){
+            for(Ball b : visibleBalls){
+                if(b.getTrackID() == followedBall.getTrackID()){
+                    inFrame = b;
+                    break;
+                }
+            }
         }
+        //never had one, or lost it for too long, so follow the closest ball (the list is closest first)
+        if(inFrame == null && !visibleBalls.isEmpty() && (followedBall == null || followedBall.getSinceSeen() > FOLLOW_TIMEOUT_MS)){
+            inFrame = visibleBalls.get(0);
+        }
+        if(inFrame != null){
+            followedBall = inFrame;
+        }
+
+        telemetryBus.put("---- Followed ball (tracked) ----", "");
+        if(followedBall == null || followedBall.getBlob() == null){
+            telemetryBus.put("Followed Ball   .", "none seen yet");
+            telemetryBus.put("Followed Pixels .", "-");
+            telemetryBus.put("Followed Shape  .", "-");
+            telemetryBus.put("Followed Inches .", "-");
+            telemetryBus.put("Followed Field  .", "-");
+            return;
+        }
+
+        //the numbers below are from the last frame that saw this ball
+        ColorBlobLocatorProcessor.Blob b = followedBall.getBlob();
+        int id = followedBall.getColorID();
+        double forward = camera.getForwardInches(b, id);
+        double right = camera.getHorizontalInches(b, forward, id);
+        String seen = (inFrame != null) ? "seen now" : String.format(Locale.US, "NOT seen for %.0f ms", followedBall.getSinceSeen());
+        telemetryBus.put("Followed Ball   .", String.format(Locale.US, "%s  track %d  (%s)", colorName(id), followedBall.getTrackID(), seen));
+        telemetryBus.put("Followed Pixels .", String.format(Locale.US, "x %.0f  y %.0f  r %.0f  area %d",
+                b.getCircle().getX(), b.getCircle().getY(), b.getCircle().getRadius(), b.getContourArea()));
+        telemetryBus.put("Followed Shape  .", String.format(Locale.US, "circularity %.2f  aspect %.2f  density %.2f",
+                b.getCircularity(), b.getAspectRatio(), b.getDensity()));
+        telemetryBus.put("Followed Inches .", String.format(Locale.US, "forward %.1f  right %.1f (from the camera)", forward, right));
+        telemetryBus.put("Followed Field  .", String.format(Locale.US, "x %.1f  y %.1f", followedBall.getPose().x(), followedBall.getPose().y()));
     }
 
-    /**The tracked balls DetectionSubsystem returns, closest first.*/
-    private void ballTelemetry(Pose pose){
-        List<Ball> balls = subsystems.detection.getVisibleBalls(MatchInfo.alliance, pose);
+    /**The tracked balls DetectionSubsystem returned this loop, closest first.*/
+    private void ballTelemetry(Pose pose, List<Ball> balls){
         telemetryBus.put("---- Visible balls (tracked) ----", "");
         telemetryBus.put("Ball Count  .", balls.size());
         for(int i = 0; i < Math.min(balls.size(), MAX_BALL_LINES); i++){
@@ -181,10 +214,6 @@ public abstract class TestingTeleOp extends CommandOpMode {
             telemetryBus.put("Ball " + (i + 1) + "      .", String.format(Locale.US, "%s  track %d  x %.1f  y %.1f  dist %.1f",
                     colorName(b.getColorID()), b.getTrackID(), b.getPose().x(), b.getPose().y(), b.distance(pose)));
         }
-    }
-
-    private int nectarID(){
-        return (MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE) ? GlobalConstants.BLUE_NECTAR : GlobalConstants.RED_NECTAR;
     }
 
     private static int size(List<?> list){

@@ -4,15 +4,18 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.vcs.valleylib.ftc.hardware.FtcSubsystem;
 
+import org.firstinspires.ftc.team2844global.MatchInfo;
 import org.firstinspires.ftc.team2844global.vision.Ball;
 import org.firstinspires.ftc.team2844global.vision.Camera;
 import org.firstinspires.ftc.team2844global.vision.CameraBuilder;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public class DetectionSubsystem extends FtcSubsystem {
@@ -20,9 +23,16 @@ public class DetectionSubsystem extends FtcSubsystem {
     /**How far a ball can move between two camera frames and still count as the same ball, in inches.
      * Too small loses fast balls, too big mixes up balls that are close together.*/
     private final double MAX_MATCH_DISTANCE = 5.0; //TODO tune
+    private final int MEDIAN_CAPACITY = 5;
     private final CameraBuilder frontBuilder, commonBuilder;
     public final Camera frontCamera;
     List<Ball> allBalls;
+    List<List<Ball>> cachedAveBalls = new ArrayList<>();
+    List<List<Ball>> cachedBalls = new ArrayList<>();
+    Supplier<Pose> currentPose = ()->new Pose(0,0,0);
+    int maxCache = 0;
+    int newFrameCount = 0;
+    boolean cacheOn = false;
 
     public DetectionSubsystem(HardwareMap hardwareMap, boolean testing){
         super(hardwareMap);
@@ -76,7 +86,7 @@ public class DetectionSubsystem extends FtcSubsystem {
      * Only balls of the same color closer than MAX_MATCH_DISTANCE can match. The closest pairs
      * go first, and each old ball and each new ball can only be used once
      * New balls with no match keep their own ID.*/
-    public void setTrackIDs(List<Ball> newBall, List<Ball> oldBall, Pose currentPose){
+    public void setTrackIDs(List<Ball> newBall, List<Ball> oldBall){
         //every possible match
         List<TrackMatch> matches = new ArrayList<>();
         for (int k = 0; k < oldBall.size(); k++) {
@@ -108,32 +118,54 @@ public class DetectionSubsystem extends FtcSubsystem {
         balls.removeIf(obj -> !seenIds.add(obj.getTrackID()));
     }
 
-    /**This sets the balls in the modified list with a newPose based on the ball in the modifier list with a matching trackID.*/
-    public void setPoseWithTrack(List<Ball> modified, List<Ball> modifier, Pose currentPose){
+    /**This sets the balls in the modified list with a newPose (and the blob it came from) based on the ball in the modifier list with a matching trackID.*/
+    public void setPoseWithTrack(List<Ball> modified, List<Ball> modifier){
         for (int i = 0; i < modified.size(); i++){
             for (int h = 0; h < modifier.size(); h++){
                 if(modified.get(i).getTrackID() == modifier.get(h).getTrackID()){
                     modified.get(i).setPose(modifier.get(h).getPose());
+                    modified.get(i).setBlob(modifier.get(h).getBlob());
                 }
             }
         }
     }
 
-    public List<Ball> getVisibleBalls(int alliance, Pose currentPose){
+    public List<Ball> getTrackedBalls(int alliance, Pose currentPose){
         List<Ball> balls = new ArrayList<>();
         if(frontCamera.isAlive()){
             balls.addAll(frontCamera.getAllBalls(currentPose, alliance));
         }
 
-        List<Ball> currentTracked = track(balls, currentPose);
+        List<Ball> currentTracked = track(balls);
         return sortClosest(currentPose, currentTracked);
     }
 
-    private List<Ball> track(List<Ball> balls, Pose currentPose){
+    /** MUST TOGGLE THE CACHE OTHERWISE IT WILL RETURN NULL*/
+    public List<Ball> getVisibleBalls(){
+        if(maxCache == 0){
+            return null;
+        }
+
+        //TODO finish
+        return null;
+    }
+
+    /**Set CacheSize to zero to turn off cache, a larger cache will give more accurate data,
+     *  but take more processing power/time.
+     *  Give the camera a little time after activating the cache to get the results*/
+    public void turnOnCache(int cacheSize, Supplier<Pose> drivePose){
+        currentPose = drivePose;
+        maxCache = cacheSize;
+        cacheOn = maxCache != 0;
+        cachedBalls = new ArrayList<>(MEDIAN_CAPACITY);
+        cachedAveBalls = new ArrayList<>(maxCache);
+    }
+
+    private List<Ball> track(List<Ball> balls){
         //find the matching balls
-        setTrackIDs(balls, allBalls, currentPose);
+        setTrackIDs(balls, allBalls);
         //update all the old balls
-        setPoseWithTrack(allBalls, balls, currentPose);
+        setPoseWithTrack(allBalls, balls);
         //add all the new balls
         allBalls.addAll(balls.stream()
                 .filter(c -> allBalls.stream().noneMatch(p -> p.getTrackID() == c.getTrackID()))
@@ -158,6 +190,27 @@ public class DetectionSubsystem extends FtcSubsystem {
         //remove stale balls
         allBalls.removeIf(b -> b.getSinceSeen() > 2000);
         frontCamera.periodic();
+
+        if(cacheOn && frontCamera.isNewBlobs()){
+            cachedBalls.add(0, getTrackedBalls(MatchInfo.alliance, currentPose.get()));
+            if(cachedBalls.size() > MEDIAN_CAPACITY) cachedBalls.remove(cachedBalls.size() - 1);
+            newFrameCount++;
+        }
+
+        if(newFrameCount > MEDIAN_CAPACITY){
+            newFrameCount = 1;
+        }
+
+        HashMap<Integer, Pose> cachedMedianBalls;
+        if(newFrameCount == MEDIAN_CAPACITY){
+           //TODO implement
+            //cachedMedianBalls = getMedianBalls(cachedBalls);
+        }
+    }
+
+    public HashMap<Integer, Pose> getMedianBalls(List<List<Pose>> cache){
+        //TODO implement
+        return null;
     }
 
     /* =====================================================================================
