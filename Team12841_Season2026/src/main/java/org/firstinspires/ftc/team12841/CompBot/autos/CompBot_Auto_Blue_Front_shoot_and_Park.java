@@ -89,7 +89,7 @@ public class CompBot_Auto_Blue_Front_shoot_and_Park extends LinearOpMode {
 
     @Override
     public void runOpMode() {
-        robot.init();
+        robot.init(hardwareMap);
         waitForStart();
 
         /*********************************************************************************

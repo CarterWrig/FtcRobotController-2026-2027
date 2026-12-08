@@ -12,7 +12,7 @@ public class BlueUp extends UpRoutine {
 
     @Override
     public int alliance() {
-        return 0;
+        return Constants.BLUE_ALLIANCE;
     }
 
     @Override

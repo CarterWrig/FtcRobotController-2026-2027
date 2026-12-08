@@ -54,7 +54,6 @@ public class TelopMecanumFieldDrive_w_RH extends LinearOpMode {
 
     RobotHardware robot = new RobotHardware(this, false);
 
-
    //double feederSpeed; // this holds a variable speed for tuning the system*/
     private double drumSpeed = 0.45;
     private double intakeSpeed = 0.3; // this holds a variable speed for tuning the system
@@ -64,7 +63,7 @@ public class TelopMecanumFieldDrive_w_RH extends LinearOpMode {
     public void runOpMode() {
 
         //Initializes all the motors in Robot Hardware Class
-        robot.init();
+        robot.init(hardwareMap);
 
         // Wait for the game to start (driver presses START)
         waitForStart();

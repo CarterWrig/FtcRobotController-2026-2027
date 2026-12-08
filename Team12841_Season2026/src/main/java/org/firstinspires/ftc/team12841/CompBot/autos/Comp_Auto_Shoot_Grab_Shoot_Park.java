@@ -60,7 +60,7 @@ public class Comp_Auto_Shoot_Grab_Shoot_Park extends LinearOpMode {
 
     @Override
     public void runOpMode() {
-        robot.init();
+        robot.init(hardwareMap);
         waitForStart();
 
         /*********************************************************************************

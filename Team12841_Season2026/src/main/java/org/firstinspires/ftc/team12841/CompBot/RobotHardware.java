@@ -35,6 +35,7 @@ import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -112,10 +113,9 @@ public class RobotHardware {
 
     // Define a constructor that allows the OpMode to pass a reference to itself.
     public RobotHardware(LinearOpMode opmode, boolean pedro) {
-        this(opmode.hardwareMap, opmode.telemetry, opmode::opModeIsActive, pedro);
+        this(opmode.telemetry, opmode::opModeIsActive, pedro);
     }
-    public RobotHardware(HardwareMap hardwareMap, Telemetry telemetry, BooleanSupplier opModeIsActive, boolean pedro) {
-        this.hardwareMap = hardwareMap;
+    public RobotHardware(Telemetry telemetry, BooleanSupplier opModeIsActive, boolean pedro) {
         this.telemetry = telemetry;
         this.opModeIsActive = opModeIsActive;
         this.pedro = pedro;
@@ -166,7 +166,7 @@ public class RobotHardware {
     /************************************************************************************
      This section contains the class initialization
      ***********************************************************************************/
-    public void init()    {
+    public void init(HardwareMap hardwareMap)    {
         if(pedro){
             follower = Constants.create(hardwareMap);
         } else {
@@ -195,9 +195,9 @@ public class RobotHardware {
 
             // This needs to be changed to match the orientation on your robot
             RevHubOrientationOnRobot.LogoFacingDirection logoDirection =
-                    RevHubOrientationOnRobot.LogoFacingDirection.LEFT;
+                    RevHubOrientationOnRobot.LogoFacingDirection.RIGHT;
             RevHubOrientationOnRobot.UsbFacingDirection usbDirection =
-                    RevHubOrientationOnRobot.UsbFacingDirection.BACKWARD;
+                    RevHubOrientationOnRobot.UsbFacingDirection.UP;
 
             RevHubOrientationOnRobot orientationOnRobot = new
                     RevHubOrientationOnRobot(logoDirection, usbDirection);
@@ -223,8 +223,8 @@ public class RobotHardware {
 
         intakeMotor.setDirection(DcMotor.Direction.REVERSE);
         feederMotor.setDirection(DcMotor.Direction.FORWARD);
-        drumShooter.setDirection(DcMotor.Direction.REVERSE);
-        drumShooterTwo.setDirection(DcMotor.Direction.REVERSE);
+        drumShooter.setDirection(DcMotor.Direction.FORWARD);
+        drumShooterTwo.setDirection(DcMotor.Direction.FORWARD);
 
         // this keeps the motors from running when the button isn't pressed
         intakeMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -550,8 +550,8 @@ public class RobotHardware {
         //need to run without encoder since we are using DcMotorEx for drum shooters
         drumShooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         drumShooterTwo.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-       drumShooter.setPower(drumPower);
-       drumShooterTwo.setPower(drumPower);
+        drumShooter.setPower(drumPower);
+        drumShooterTwo.setPower(drumPower);
 
     }
 

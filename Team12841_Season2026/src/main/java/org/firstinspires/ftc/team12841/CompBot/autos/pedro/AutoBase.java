@@ -17,7 +17,11 @@ public abstract class AutoBase extends CommandOpMode {
     protected abstract Command routine();
 
     protected PoseFactory field() {
-        return (alliance() == Constants.BLUE_ALLIANCE) ? AutoPaths.BLUE : AutoPaths.RED;
+        if(alliance() == Constants.BLUE_ALLIANCE){
+            return AutoPaths.BLUE;
+        } else {
+            return AutoPaths.RED;
+        }
     }
 
 
@@ -28,7 +32,8 @@ public abstract class AutoBase extends CommandOpMode {
 
     @Override
     protected void initialize() {
-        robot = new RobotHardware(this.hardwareMap, this.telemetry, ()->false, false);
+        robot = new RobotHardware(this.telemetry, ()->false, true);
+        robot.init(hardwareMap);
 
         //setup the field on panels
         panelsField = PanelsField.INSTANCE.getField();

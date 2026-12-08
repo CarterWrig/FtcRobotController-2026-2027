@@ -15,12 +15,10 @@ public class UpGeometry {
         return f.of(72.0+(Constants.ROBOT_WIDTH/2.0), 144-(Constants.ROBOT_LENGTH/2.0), -90.0);}
 
     public static Pose parkPose(PoseFactory f){
-        return f.of(134.0, 48.0, 180.0);
+        return f.of(131.0, 19.5, 180.0);
     }
 
-    public static Pose parkControlPoint(PoseFactory f){
-        return f.of(130.0, 130.0, 0.0);
-    }
+    public static Pose parkControlPoint(PoseFactory f){return f.of(82.5, 25.0, 180.0);}
 
     public static Path getPath(PoseFactory f){
         return Paths.curve(startingPose(f), parkControlPoint(f), parkPose(f)).linear(startingPose(f), parkPose(f));

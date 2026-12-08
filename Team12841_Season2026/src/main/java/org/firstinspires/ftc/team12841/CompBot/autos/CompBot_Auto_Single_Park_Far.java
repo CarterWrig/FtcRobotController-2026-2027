@@ -92,7 +92,7 @@ public class CompBot_Auto_Single_Park_Far extends LinearOpMode {
     public void runOpMode() {
 
         //This initializes the motors
-        robot.init();
+        robot.init(hardwareMap);
         waitForStart();
 
         // Step through each leg of the path,
