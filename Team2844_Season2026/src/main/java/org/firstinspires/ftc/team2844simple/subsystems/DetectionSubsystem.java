@@ -29,6 +29,7 @@ public class DetectionSubsystem extends FtcSubsystem {
     List<Ball> allBalls;
     List<List<Ball>> cachedAveBalls = new ArrayList<>();
     List<List<Ball>> cachedBalls = new ArrayList<>();
+    HashMap<Integer, List<Pose>> mappedBalls;
     Supplier<Pose> currentPose = ()->new Pose(0,0,0);
     int maxCache = 0;
     int newFrameCount = 0;
@@ -191,9 +192,15 @@ public class DetectionSubsystem extends FtcSubsystem {
         allBalls.removeIf(b -> b.getSinceSeen() > 2000);
         frontCamera.periodic();
 
-        if(cacheOn && frontCamera.isNewBlobs()){
-            cachedBalls.add(0, getTrackedBalls(MatchInfo.alliance, currentPose.get()));
-            if(cachedBalls.size() > MEDIAN_CAPACITY) cachedBalls.remove(cachedBalls.size() - 1);
+        /*if(cacheOn && frontCamera.isNewBlobs()){
+
+            mapWithIds(mappedBalls, getTrackedBalls(MatchInfo.alliance, currentPose.get()));
+
+            mappedBalls.forEach(k -> {
+                if(mappedBalls.get(k).size() > 5) {
+                    mappedBalls.get(k).removeIf();
+                }
+            });
             newFrameCount++;
         }
 
@@ -206,11 +213,11 @@ public class DetectionSubsystem extends FtcSubsystem {
            //TODO implement
             //cachedMedianBalls = getMedianBalls(cachedBalls);
         }
+         */
     }
 
-    public HashMap<Integer, Pose> getMedianBalls(List<List<Pose>> cache){
-        //TODO implement
-        return null;
+    public void mapWithIds(HashMap<Integer, List<Pose>> hash, List<Ball> cache){
+        cache.forEach(b -> hash.computeIfAbsent(b.getTrackID(), p->new ArrayList<>()).add(b.getPose()));
     }
 
     /* =====================================================================================
