@@ -60,11 +60,11 @@ public class IntakeSubsystem extends FtcSubsystem {
             if(currentCache.get(i) != null)
                 sum += currentCache.get(i);
         }
-        return sum/(double)currentCache.size();
+        return sum/(double)(currentCache.size()-1);
     }
     @Override
     public void periodic() {
         currentCache.add(0, ((DcMotorEx)intakeMotor).getCurrent(CurrentUnit.MILLIAMPS));
-        currentCache.remove(currentCache.size()-1);
+        if(currentCache.size()>10)currentCache.remove(currentCache.size()-1);
     }
 }

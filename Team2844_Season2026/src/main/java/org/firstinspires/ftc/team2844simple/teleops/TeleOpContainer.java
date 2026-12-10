@@ -85,7 +85,19 @@ public class TeleOpContainer extends RobotContainer {
 
         Trigger readyToShoot = shootButton
                         .and(subsystems.pollen::atVelocity);
-        Trigger runTransfer = new Trigger(()-> transferTimer.milliseconds() < 1500);
+
+        Trigger ballToTransfer = new Trigger(() ->
+                teleOpCycle.getTimeInState() > 0.5
+                        && subsystems.intake.getCurrent() > subsystems.intake.getAverageCurrent() + (Constants.CURRENT_THRESHOLD)
+        );
+        ballToTransfer.onTrue(new InstantCommand(()->transferTimer.reset()));
+
+        Trigger runTransfer = new Trigger(()->
+                (teleOpCycle.isIn(Cycle.INTAKE)
+                || teleOpCycle.isIn(Cycle.IDLE))
+                && transferTimer.milliseconds() <= 400);
+        runTransfer.whileTrue(subsystems.transfer.runEnd(subsystems.transfer::fastTransfer, subsystems.transfer::stop));
+
 
         teleOpCycle = new StateMachine<>(Cycle.IDLE) //initial state
                 /*--- states ---*/
@@ -95,19 +107,9 @@ public class TeleOpContainer extends RobotContainer {
                 .state(Cycle.IDLE, () -> {
                     subsystems.intake.stopIntake();
                     subsystems.pollen.idleShoot();
-                    runTransfer.whileTrue(new InstantCommand(subsystems.transfer::transfer))
-                            .onFalse(subsystems.transfer::stop);
                 })
                 //?INTAKE: turn on the intake
-                .state(Cycle.INTAKE, new InstantCommand(()->{
-                    subsystems.intake.intake();
-                    if(teleOpCycle.getTimeInState() > 0.3
-                            &&subsystems.intake.getCurrent() > subsystems.intake.getAverageCurrent() + (Constants.CURRENT_THRESHOLD *(subsystems.getVoltage()/12.0))){
-                        transferTimer.reset();
-                    }
-                    runTransfer.whileTrue(new InstantCommand(subsystems.transfer::transfer))
-                            .onFalse(subsystems.transfer::stop);
-                }))
+                .state(Cycle.INTAKE, new InstantCommand(subsystems.intake::intake))
 
                 //?PREPARE: turn off transfer, open gates, aim the turret to the target, spinup both shooters
                 .onEnter(Cycle.PREPARE, () -> {
