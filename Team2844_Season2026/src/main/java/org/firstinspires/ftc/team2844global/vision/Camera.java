@@ -12,15 +12,21 @@ import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.Exposur
 import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.FocusControl;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.GainControl;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.WhiteBalanceControl;
-import org.firstinspires.ftc.robotcore.external.stream.CameraStreamSource;
 import org.firstinspires.ftc.team2844global.GlobalConstants;
 import org.firstinspires.ftc.team2844global.MatchInfo;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.opencv.ColorBlobLocatorProcessor;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public class Camera {
     //all of these come from the CameraBuilder
@@ -53,6 +59,24 @@ public class Camera {
     List<ColorBlobLocatorProcessor.Blob> oldPollenBlobs = new ArrayList<>();
     List<ColorBlobLocatorProcessor.Blob> oldNectarBlobs = new ArrayList<>();
 
+
+
+    /**How far a ball can move between two camera frames and still count as the same ball, in inches.
+     * Too small loses fast balls, too big mixes up balls that are close together.*/
+    private final double MAX_MATCH_DISTANCE = 5.0; //TODO tune
+    private final int MEDIAN_CAPACITY = 5;
+    private final int CACHE_CAP = 100;
+
+    List<List<Ball>> cachedAveBalls = new ArrayList<>();
+    List<List<Ball>> cachedBalls = new ArrayList<>();
+    HashMap<Integer, List<Pose>> rawPosesMap = new HashMap<>();
+    HashMap<Integer, List<Pose>> medianPosesMap = new HashMap<>();
+    Supplier<Pose> currentPose = ()->new Pose(0,0,0);
+    int maxCache = 0;
+    boolean cacheOn = false;
+
+    List<Ball> allBalls;
+
     private final ColorBlobLocatorProcessor pollenProcessor, blueProcessor, redProcessor;
     public Camera(CameraBuilder b, HardwareMap hardwareMap){
         CAMERA_WIDTH = b.CAMERA_WIDTH;
@@ -83,7 +107,7 @@ public class Camera {
                 .setStreamFormat(VisionPortal.StreamFormat.MJPEG)              // MJPEG to save USB bandwidth, the cable can't handle the other type ;(
                 .addProcessors(pollenProcessor, (MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE) ? blueProcessor: redProcessor)
                 .enableLiveView(b.testing)          // preview on the screen; off in matches
-                .setAutoStartStreamOnBuild(true)
+                .setAutoStartStreamOnBuild(false)
                 .build();
         camera.setProcessorEnabled(pollenProcessor, true);
         camera.setProcessorEnabled((MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE) ? blueProcessor: redProcessor, true);
@@ -91,8 +115,10 @@ public class Camera {
             camera.resumeLiveView();
             PanelsCameraStream.INSTANCE.startStream(camera, 30);
         }
-        enabled = true;
+        enabled = false;
 
+
+        allBalls = new ArrayList<>();
     }
 
     public double getForwardInches(ColorBlobLocatorProcessor.Blob blob, int id){
@@ -191,6 +217,146 @@ public class Camera {
                 balls.remove(i);
             }
         }
+    }
+
+
+
+    /**One possible match between an old ball and a new ball, used by setTrackIDs.*/
+    private static class TrackMatch {
+        final int oldIndex;
+        final int newIndex;
+        final double distance;
+
+        TrackMatch(int oldIndex, int newIndex, double distance){
+            this.oldIndex = oldIndex;
+            this.newIndex = newIndex;
+            this.distance = distance;
+        }
+    }
+
+    /**Gives each new ball (newBall) the track ID of the old ball (oldBall) it matches.
+     * Only balls of the same color closer than MAX_MATCH_DISTANCE can match. The closest pairs
+     * go first, and each old ball and each new ball can only be used once
+     * New balls with no match keep their own ID.*/
+    public void setTrackIDs(List<Ball> newBall, List<Ball> oldBall){
+        //every possible match
+        List<TrackMatch> matches = new ArrayList<>();
+        for (int k = 0; k < oldBall.size(); k++) {
+            for (int j = 0; j < newBall.size(); j++) {
+                double distance = oldBall.get(k).distance(newBall.get(j));
+                if (distance < MAX_MATCH_DISTANCE/*(newBall.get(j).distance(currentPose)/(MAX_SIGHT_DISTANCE/2.0))*/ && oldBall.get(k).getColorID() == newBall.get(j).getColorID()) {
+                    matches.add(new TrackMatch(k, j, distance));
+                }
+            }
+        }
+
+        //closest first
+        matches.sort(Comparator.comparingDouble(m -> m.distance));
+
+        boolean[] oldUsed = new boolean[oldBall.size()];
+        boolean[] newUsed = new boolean[newBall.size()];
+        for (TrackMatch m : matches) {
+            if (!oldUsed[m.oldIndex] && !newUsed[m.newIndex]) {
+                newBall.get(m.newIndex).setTrackID(oldBall.get(m.oldIndex).getTrackID());
+                oldUsed[m.oldIndex] = true;
+                newUsed[m.newIndex] = true;
+            }
+        }
+    }
+    public void filterForTracks(List<Ball> balls){
+        Set<Integer> seenIds = new HashSet<>();
+
+        // Removes any object whose 'id' has already been added to the set
+        balls.removeIf(obj -> !seenIds.add(obj.getTrackID()));
+    }
+
+    /**This sets the balls in the modified list with a newPose (and the blob it came from) based on the ball in the modifier list with a matching trackID.*/
+    public void setPoseWithTrack(List<Ball> modified, List<Ball> modifier){
+        for (int i = 0; i < modified.size(); i++){
+            for (int h = 0; h < modifier.size(); h++){
+                if(modified.get(i).getTrackID() == modifier.get(h).getTrackID()){
+                    modified.get(i).setPose(modifier.get(h).getPose());
+                    modified.get(i).setBlob(modifier.get(h).getBlob());
+                }
+            }
+        }
+    }
+
+    public List<Ball> getTrackedBalls(int alliance, Pose currentPose){
+        List<Ball> balls = new ArrayList<>();
+        if(this.isAlive()){
+            balls.addAll(this.getAllBalls(currentPose, alliance));
+        }
+
+        List<Ball> currentTracked = track(balls);
+        return sortClosest(currentPose, currentTracked);
+    }
+
+    /** MUST TOGGLE THE CACHE */
+    public List<Ball> getFilteredBalls(){
+        if(maxCache == 0){
+            return new ArrayList<>();
+        }
+
+        List<Ball> avgBalls = new ArrayList<>();
+        medianPosesMap.forEach((k, l) -> {
+            double avgX = 0.0;
+            double avgY = 0.0;
+            for (int i = 0; i < Math.min(maxCache, l.size()); i++){
+                avgX += l.get(i).x();
+                avgY += l.get(i).y();
+            }
+            avgX = avgX/(double)Math.min(maxCache, l.size());
+            avgY = avgY/(double)Math.min(maxCache, l.size());
+
+            int colorID = allBalls.get(
+                    IntStream.range(0, allBalls.size())
+                            .filter(i -> allBalls.get(i).getTrackID() == k)
+                            .findFirst()
+                            .orElse(-1)
+            ).getColorID();
+
+            avgBalls.add(0, new Ball(new Pose(avgX, avgY), colorID));
+            avgBalls.get(0).setTrackID(k);
+        });
+        sortClosest(currentPose.get(), avgBalls);
+        return avgBalls;
+    }
+
+    /**Set CacheSize to zero to turn off cache, a larger cache will give more accurate data for still balls and worse for moving,
+     *  but take more processing power/time.
+     *  The cacheSize is capped at 100 caches, which would average about 3 seconds of data. (~30ms per frame, 100 frames)
+     *  Give the camera a little time after activating the cache to get the results*/
+    public void turnOnCache(int cacheSize, Supplier<Pose> drivePose){
+        currentPose = drivePose;
+        maxCache = cacheSize;
+        cacheOn = maxCache != 0;
+        cachedBalls = new ArrayList<>(MEDIAN_CAPACITY);
+        cachedAveBalls = new ArrayList<>(maxCache);
+    }
+
+    private List<Ball> track(List<Ball> balls){
+        //find the matching balls
+        setTrackIDs(balls, allBalls);
+        //update all the old balls
+        setPoseWithTrack(allBalls, balls);
+        //add all the new balls
+        allBalls.addAll(balls.stream()
+                .filter(c -> allBalls.stream().noneMatch(p -> p.getTrackID() == c.getTrackID()))
+                .collect(Collectors.toList()));
+
+        //return a list of all the balls that are currently visible, while keeping all of them in allBalls
+        List<Ball> returnList = List.copyOf(allBalls);
+        returnList = returnList.stream()
+                .filter(p -> balls.stream().anyMatch(c -> p.getTrackID() == c.getTrackID()))
+                .collect(Collectors.toList());
+        return returnList;
+    }
+
+
+    public List<Ball> sortClosest(Pose currentPose, List<Ball> balls){
+        balls.sort(Comparator.comparingDouble(b->currentPose.distance(b.getPose())));
+        return balls;
     }
 
     public void stopCamera(){
@@ -300,13 +466,54 @@ public class Camera {
         }
     }
 
+    private void getMedians(){
+        //put the median poses from the last five frames into the average and then clear the median frames and counts
+        if(cacheOn && newBlobs) {
+            //Add the seen balls to the hashmap
+            mapWithIds(rawPosesMap, getTrackedBalls(MatchInfo.alliance, currentPose.get()));
+            rawPosesMap.forEach((k, l) -> l.removeIf(p -> l.indexOf(p) >= MEDIAN_CAPACITY));
+            //get the median of the balls x and y and put it into a new map of poses
+            rawPosesMap.forEach(
+                    (k, l) -> {
+                        if (l.size() > 2) {
+                            List<Pose> poseList = new ArrayList<>(l);
+                            poseList.sort(Comparator.comparingDouble(Pose::x));
+                            double x = poseList.get(poseList.size() / 2).x();
+                            poseList.sort(Comparator.comparingDouble(Pose::y));
+                            double y = poseList.get(poseList.size() / 2).y();
+                            medianPosesMap.computeIfAbsent(k, i -> new ArrayList<>()).add(0, new Pose(x, y));
+                        }
+                    }
+            );
+            medianPosesMap.forEach((k, l) -> l.removeIf(p -> l.indexOf(p) >= CACHE_CAP));
+        }
+    }
+
+    private void cleanUp(){
+        //remove stale balls
+        allBalls.removeIf(b -> b.getSinceSeen() > 2000);
+
+        //remove any old data
+        rawPosesMap.keySet().removeIf(k ->allBalls.stream().noneMatch(b -> b.getTrackID() == k));
+        //remove any old data
+        medianPosesMap.keySet().removeIf(k ->allBalls.stream().noneMatch(b -> b.getTrackID() == k));
+    }
+
     public boolean isNewBlobs(){
         return newBlobs;
     }
 
     public void periodic(){
+        cleanUp();
         openOrClosed();
         setControls();
         processBlobs();
+        getMedians();
+    }
+
+    /**Adds the poses of the balls from the given cache into the given hashMap with the track Id's as the key*/
+    private void mapWithIds(HashMap<Integer, List<Pose>> hash, List<Ball> cache){
+        //goes through each ball in the cache and if it's trackID isn't in the map already, it adds a new ArrayList. Then it adds the pose to that list.
+        cache.forEach(b -> hash.computeIfAbsent(b.getTrackID(), p->new ArrayList<>()).add(0, b.getPose()));
     }
 }

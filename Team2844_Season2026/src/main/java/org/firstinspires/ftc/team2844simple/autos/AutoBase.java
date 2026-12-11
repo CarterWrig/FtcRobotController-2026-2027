@@ -33,12 +33,17 @@ public abstract class AutoBase extends CommandOpMode {
         MatchInfo.changeAlliance(alliance());
         MatchInfo.changeSide(target());
         subsystems = new Subsystems(hardwareMap, startingPose(), target);
-        subsystems.detection.startCamera();
+        subsystems.detection.startCamera(()->subsystems.drive.getPose());
 
         //setup the field on panels
         panelsField = PanelsField.INSTANCE.getField();
         panelsField.setBackground(PanelsField.INSTANCE.getImages().getBIOBUZZ().getDARK());
         panelsField.setOffsets(PanelsField.INSTANCE.getPresets().getPEDRO_PATHING());
+    }
+
+    @Override
+    protected void initLoop() {
+        subsystems.detection.periodic();
     }
 
     @Override

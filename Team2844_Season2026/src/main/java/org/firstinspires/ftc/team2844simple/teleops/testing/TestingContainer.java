@@ -108,7 +108,7 @@ public class TestingContainer {
                 })
 
                 //!VISION State
-                .onEnter(Cycle.VISION, subsystems.detection::startCamera)
+                .onEnter(Cycle.VISION, ()->subsystems.detection.startCamera(subsystems.drive::getPose))
                 .state(Cycle.VISION, new InstantCommand(()->{}))
                 .onExit(Cycle.VISION, subsystems.detection::stopCamera)
 
