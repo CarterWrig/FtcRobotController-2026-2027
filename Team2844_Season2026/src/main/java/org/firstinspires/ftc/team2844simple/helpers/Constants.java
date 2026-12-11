@@ -121,7 +121,7 @@ public class Constants {
     }
 
     /* ---------- OTHER ---------- */
-    public static double CURRENT_THRESHOLD = 1500; //Milliamps
+    public static double CURRENT_THRESHOLD = 1100; //Milliamps
 
 
     /* ---------- Hardware Map Names ---------- */
