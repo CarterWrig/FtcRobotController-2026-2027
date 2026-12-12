@@ -271,6 +271,11 @@ public class DriveSubsystem extends PedroSubsystem {
         return -1;
     }
 
+    /**Routes from where the robot is now.*/
+    public Path autoRoute(Pose p) throws NullPointerException{
+        return autoRoute(getPose(), p);
+    }
+
     public Path autoRoute(Pose startPose, Pose endPose) throws NullPointerException{
         //check for collision in straight path
         //if collides, find path to spot that won't collide then;
@@ -346,6 +351,12 @@ public class DriveSubsystem extends PedroSubsystem {
     public void turnTo(double headingRadians) {
         Pose current = follower.pose();
         follower.hold(new Pose(current.x(), current.y(), Angle.normalize(headingRadians)));
+    }
+
+    /**Field heading (radians, -PI to PI) the robot has to face for its front to point at p.*/
+    public double getFaceRadians(Pose p){
+        Pose pose = getPose();
+        return Math.atan2(p.y() - pose.y(), p.x() - pose.x());
     }
 
     public void holdPosition(Pose hold){
