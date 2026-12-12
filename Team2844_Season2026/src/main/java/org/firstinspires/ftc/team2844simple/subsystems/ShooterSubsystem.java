@@ -209,6 +209,6 @@ public class ShooterSubsystem extends FtcSubsystem {
 
     @Override
     public void periodic() {
-        hoodShooter.set(shooter.get());
+        hoodShooter.set(shooter.get()+0.05);
     }
 }

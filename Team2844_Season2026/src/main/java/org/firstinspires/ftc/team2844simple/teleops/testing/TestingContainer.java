@@ -83,7 +83,7 @@ public class TestingContainer {
         /* --- State Machine --- */
         testingMachine = new StateMachine<>(Cycle.DRIVE)
                 //!DRIVE state
-                .state(Cycle.DRIVE, new InstantCommand(()-> {}))
+                .state(Cycle.DRIVE, new InstantCommand(()-> {subsystems.pollen.setVelocity(0.0);}))
 
                 //!PIDF State
                 .onEnter(Cycle.PIDF, ()-> {
@@ -92,9 +92,7 @@ public class TestingContainer {
                 .state(Cycle.PIDF, Commands.run(()-> {
                     subsystems.pollen.shoot(velocity);
                 }))
-                .onExit(Cycle.PIDF, ()-> {
-                    subsystems.pollen.shoot(0.0);
-                })
+
 
                 //!LINREG State
                 .onEnter(Cycle.SHOOTING, ()-> {
@@ -103,13 +101,10 @@ public class TestingContainer {
                 .state(Cycle.SHOOTING, Commands.run(()-> {
                     subsystems.pollen.shoot(velocity);
                 }))
-                .onExit(Cycle.SHOOTING, ()-> {
-                    subsystems.pollen.shoot(0.0);
-                })
 
                 //!VISION State
                 .onEnter(Cycle.VISION, ()->subsystems.detection.startCamera(subsystems.drive::getPose))
-                .state(Cycle.VISION, new InstantCommand(()->{}))
+                .state(Cycle.VISION, new InstantCommand(()->subsystems.pollen.setVelocity(0.0)))
                 .onExit(Cycle.VISION, subsystems.detection::stopCamera)
 
                 //?Transition forward
