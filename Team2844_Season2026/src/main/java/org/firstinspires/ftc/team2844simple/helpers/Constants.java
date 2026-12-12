@@ -14,11 +14,11 @@ public class Constants {
 
     /* ---------- VELOCITY PIDS ---------- */
     //TODO PUT REAL PIDS IN
-    public static final double PP = 7.5;
+    public static final double PP = 8.6;
     public static final double PI = 0.0;
-    public static final double PD = 0.0;
+    public static final double PD = 0.1;
     public static final double PS = 0.0;
-    public static final double PV = 1.0;
+    public static final double PV = 1.1;
     public static final PIDF POLLEN_PIDF = new PIDF(PP, PI, PD, PS, PV);
 
     /* ---------- IRL ROBOT SIZES ---------- */

@@ -109,7 +109,10 @@ public class TeleOpContainer extends RobotContainer {
                     subsystems.pollen.idleShoot();
                 })
                 //?INTAKE: turn on the intake
-                .state(Cycle.INTAKE, new InstantCommand(subsystems.intake::intake))
+                .state(Cycle.INTAKE, new InstantCommand(()-> {
+                    subsystems.pollen.idleShoot();
+                    subsystems.intake.intake();
+                }))
 
                 //?PREPARE: turn off transfer, open gates, aim the turret to the target, spinup both shooters
                 .onEnter(Cycle.PREPARE, () -> {
