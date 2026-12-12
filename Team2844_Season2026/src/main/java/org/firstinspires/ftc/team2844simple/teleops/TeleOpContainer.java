@@ -219,7 +219,7 @@ public class TeleOpContainer extends RobotContainer {
                                 (MatchInfo.side == GlobalConstants.BACK_SIDE)
                                         ? AutoPaths.backShoot(MatchInfo.alliance)
                                         : AutoPaths.audienceShoot(MatchInfo.alliance)), 1.0)
-                        .andThen(new TurnToCmd(subsystems.drive, subsystems.drive.getTargetHeadingRadians()))
+                        .andThen(new TurnToCmd(subsystems.drive, subsystems.drive::getTargetHeadingRadians))
                         .andThen(Commands.run(() -> {}, subsystems.drive))
         );
     }

@@ -43,13 +43,13 @@ public final class AutoPaths {
 
     public static Pose audienceShoot(int alliance){
         return (alliance == GlobalConstants.BLUE_ALLIANCE)
-                ? new Pose(108, 24, 135)
-                : new Pose(36, 24, 45);
+                ? new Pose(108, 24, Math.toRadians(135))
+                : new Pose(36, 24, Math.toRadians(45));
     }
     public static Pose backShoot(int alliance){
         return (alliance == GlobalConstants.BLUE_ALLIANCE)
-                ? new Pose(108, 120, -135)
-                : new Pose(36, 120, -45);
+                ? new Pose(108, 120, Math.toRadians(-135))
+                : new Pose(36, 120, Math.toRadians(-45));
     }
     public static Pose xFlower(PoseFactory f){return f.of(96.0, (Constants.ROBOT_LENGTH/2.0), -90.0);}
     public static Pose yFlower(PoseFactory f){return f.of(144-(Constants.ROBOT_LENGTH/2.0), 96.0, 0.0);}
