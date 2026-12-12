@@ -49,7 +49,11 @@ public class ShooterSubsystem extends FtcSubsystem {
      * */
     public void setVelocity(double vel){
         vel = Math.max(Math.min(vel, 2800), 0.0);
-        shooter.setVelocity(vel);
+        targetVelocity = vel;
+    }
+
+    public void setPower(double power){
+        shooter.set(Math.max(Math.min(1.0, power), -1.0));
     }
 
     /**@return the velocity of the shooter in TPS*/
@@ -116,7 +120,6 @@ public class ShooterSubsystem extends FtcSubsystem {
         if(distance != GlobalConstants.NO_DIS) {
             double vel = getAsTPS(getLinReg());
             setVelocity(vel);
-            targetVelocity = vel;
         } else {
             idleShoot();
         }
@@ -209,6 +212,10 @@ public class ShooterSubsystem extends FtcSubsystem {
 
     @Override
     public void periodic() {
+        if(targetVelocity != 0.0)
+            shooter.setVelocity(targetVelocity);
+        else
+            shooter.set(0.0);
         hoodShooter.set(shooter.get()+0.05);
     }
 }

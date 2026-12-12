@@ -110,7 +110,7 @@ public class Camera {
                 .setAutoStartStreamOnBuild(false)
                 .build();
         camera.setProcessorEnabled(pollenProcessor, true);
-        camera.setProcessorEnabled((MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE) ? blueProcessor: redProcessor, true);
+        camera.setProcessorEnabled((MatchInfo.alliance == GlobalConstants.BLUE_ALLIANCE) ? blueProcessor: redProcessor, false);
         if(b.testing){
             camera.resumeLiveView();
             PanelsCameraStream.INSTANCE.startStream(camera, 30);
