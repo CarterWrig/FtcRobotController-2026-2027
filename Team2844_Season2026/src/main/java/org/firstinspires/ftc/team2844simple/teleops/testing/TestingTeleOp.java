@@ -124,7 +124,7 @@ public abstract class TestingTeleOp extends CommandOpMode {
                 telemetryBus.put("Robot Pose   .", String.format(Locale.US, "x %.1f  y %.1f  heading %.1f", visionPose.x(), visionPose.y(), Math.toDegrees(visionPose.heading())));
                 telemetryBus.put("All Alive    .", subsystems.detection.active());
                 cameraTelemetry("Front", subsystems.detection.frontCamera);
-                List<Ball> visibleBalls = subsystems.detection.frontCamera.getTrackedBalls(MatchInfo.alliance, visionPose);
+                List<Ball> visibleBalls = subsystems.detection.getFilteredBalls();
 
                 followedBallTelemetry(subsystems.detection.frontCamera, visibleBalls);
                 ballTelemetry(visionPose, visibleBalls);

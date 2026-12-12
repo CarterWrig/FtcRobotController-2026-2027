@@ -93,7 +93,7 @@ public class TestingContainer {
                     subsystems.pollen.shoot(velocity);
                 }))
                 .onExit(Cycle.PIDF, ()-> {
-                    subsystems.pollen.shoot(0.0);
+                    subsystems.pollen.setVelocity(0.0);
                 })
 
                 //!LINREG State
@@ -104,7 +104,7 @@ public class TestingContainer {
                     subsystems.pollen.shoot(velocity);
                 }))
                 .onExit(Cycle.SHOOTING, ()-> {
-                    subsystems.pollen.shoot(0.0);
+                    subsystems.pollen.setVelocity(0.0);
                 })
 
                 //!VISION State

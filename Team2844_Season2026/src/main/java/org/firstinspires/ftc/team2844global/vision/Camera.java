@@ -309,15 +309,15 @@ public class Camera {
             avgX = avgX/(double)Math.min(maxCache, l.size());
             avgY = avgY/(double)Math.min(maxCache, l.size());
 
-            int colorID = allBalls.get(
-                    IntStream.range(0, allBalls.size())
-                            .filter(i -> allBalls.get(i).getTrackID() == k)
-                            .findFirst()
-                            .orElse(-1)
-            ).getColorID();
+            int matchingBallIndex = IntStream.range(0, allBalls.size())
+                    .filter(i -> allBalls.get(i).getTrackID() == k)
+                    .findFirst()
+                    .orElse(-1);
+            int colorID = allBalls.get(matchingBallIndex).getColorID();
 
             avgBalls.add(0, new Ball(new Pose(avgX, avgY), colorID));
             avgBalls.get(0).setTrackID(k);
+            avgBalls.get(0).setBlob(allBalls.get(matchingBallIndex).getBlob());
         });
         sortClosest(currentPose.get(), avgBalls);
         return avgBalls;

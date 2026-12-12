@@ -32,8 +32,8 @@ public class DetectionSubsystem extends FtcSubsystem {
 
         frontBuilder = commonBuilder.copy()
                 .name("frontCamera")
-                .heightOnRobot(7.5)
-                .offset(7.0, 0.25)
+                .heightOnRobot(9.5)
+                .offset(8.5, -0.25)
                 .direction(0.0)
                 .testing(testing);
 

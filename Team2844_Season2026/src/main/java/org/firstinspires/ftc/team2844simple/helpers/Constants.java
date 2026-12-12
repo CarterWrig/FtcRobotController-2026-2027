@@ -23,8 +23,8 @@ public class Constants {
 
     /* ---------- IRL ROBOT SIZES ---------- */
     //TODO PUT REAL WIDTH, LENGTH, AND HEIGHT
-    public static final double ROBOT_WIDTH = 15.875;
-    public static final double ROBOT_LENGTH = 15.875;
+    public static final double ROBOT_WIDTH = 16;
+    public static final double ROBOT_LENGTH = 17.25;
     public static final double ROBOT_HEIGHT = 13.0;
     public static final double LL_HEIGHT = 15.0; //TODO get real height
 
@@ -58,10 +58,10 @@ public class Constants {
     public static double AIM_TOLERANCE_DEG = 1.0;
 
     // ?----- shooter -----
-    public static double VEL_RPM_THRESHOLD = 150;
+    public static double VEL_RPM_THRESHOLD = 100;
     /**MEASURED IN RPM, MUST BE CONVERTED TO TICKS PER SECOND FOR THE SHOOTER CMD*/
     public static double SHOOTER_IDLE = 800;
-    public static double SHOOT_RPM = 3225;
+    public static double SHOOT_RPM = 1550;
     public static double EFFICIENCY = 0.85;
     public static final double SHOOTER_RADIUS = 36.0/25.4;
 
