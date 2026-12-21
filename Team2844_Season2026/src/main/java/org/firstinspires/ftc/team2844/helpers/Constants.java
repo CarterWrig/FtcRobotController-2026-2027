@@ -67,10 +67,11 @@ public class Constants {
     public static double TIP_THRESHOLD = 5.0;
 
     /* ---------- IRL ROBOT SIZES ---------- */
-    //TODO PUT REAL WIDTH, LENGTH, AND HEIGHT
-    public static final double ROBOT_WIDTH = 14.0;
-    public static final double ROBOT_LENGTH = 18.0;
-    public static final double ROBOT_HEIGHT = 18.0;
+    // From the robot CAD, flower ramp up (the start position). With the ramp down the front
+    // reaches 11.78 in ahead of the robot centre instead of ROBOT_LENGTH/2 = 8.52 in.
+    public static final double ROBOT_WIDTH = 12.83;
+    public static final double ROBOT_LENGTH = 17.04;
+    public static final double ROBOT_HEIGHT = 17.65;
     public static final double LL_HEIGHT = 17.35; // Limelight window centre above the floor, from the robot CAD
 
 
