@@ -28,29 +28,32 @@ public class DetectionSubsystem extends FtcSubsystem {
 
     public DetectionSubsystem(HardwareMap hardwareMap, boolean testing){
         super(hardwareMap);
-        //TODO Set the turret bot's camera mount numbers (tilt, height, offset), these are still the old placeholders
+        // Mount numbers measured from the robot CAD (lens position and lens axis of each C920),
+        // in inches from the robot centre (centre of the body, flower ramp up); height is from the floor.
         commonBuilder = new CameraBuilder("")
                 .resolution(640,360)
-                .tilt(30.0)
                 .fov(42.4, 69.2);
 
         frontBuilder = commonBuilder.copy()
                 .name("frontCamera")
-                .heightOnRobot(6.0)
-                .offset(6.0, 0.0)
+                .tilt(15.0)
+                .heightOnRobot(7.61)
+                .offset(6.47, 0.0)
                 .direction(0.0)
                 .testing(testing);
 
         rightBuilder = commonBuilder.copy()
                 .name("rightCamera")
-                .heightOnRobot(8.0)
-                .offset(0.0, 7.0)
+                .tilt(18.9)
+                .heightOnRobot(9.45)
+                .offset(5.23, 5.60)
                 .direction(-90.0);
 
         leftBuilder = commonBuilder.copy()
                 .name("leftCamera")
-                .heightOnRobot(8.0)
-                .offset(0.0, -7.0)
+                .tilt(18.9)
+                .heightOnRobot(9.46)
+                .offset(5.29, -5.59)
                 .direction(90.0);
 
         frontCamera = frontBuilder.build(hardwareMap);

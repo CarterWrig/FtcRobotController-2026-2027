@@ -71,7 +71,7 @@ public class Constants {
     public static final double ROBOT_WIDTH = 14.0;
     public static final double ROBOT_LENGTH = 18.0;
     public static final double ROBOT_HEIGHT = 18.0;
-    public static final double LL_HEIGHT = 15.0; //TODO get real height
+    public static final double LL_HEIGHT = 17.35; // Limelight window centre above the floor, from the robot CAD
 
 
     /* ---------- Set Speeds and Deadbands ---------- */
