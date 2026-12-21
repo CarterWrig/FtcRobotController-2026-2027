@@ -49,8 +49,10 @@ public final class AutoPaths {
                 ? new Pose(108, 120, Math.toRadians(-135))
                 : new Pose(36, 120, Math.toRadians(-45));
     }
-    public static Pose xFlower(PoseFactory f){return f.of(96.0, (Constants.ROBOT_LENGTH/2.0), -90.0);}
-    public static Pose yFlower(PoseFactory f){return f.of(144-(Constants.ROBOT_LENGTH/2.0), 96.0, 0.0);}
+    /** Gap from the wall at the flower pickups: with the flower ramp down the front reaches 3.26 in past ROBOT_LENGTH/2 (CAD). */
+    public static final double FLOWER_WALL_GAP = 3.5;
+    public static Pose xFlower(PoseFactory f){return f.of(96.0, (Constants.ROBOT_LENGTH/2.0) + FLOWER_WALL_GAP, -90.0);}
+    public static Pose yFlower(PoseFactory f){return f.of(144-(Constants.ROBOT_LENGTH/2.0) - FLOWER_WALL_GAP, 96.0, 0.0);}
 
     /* ----- Path ----- */
     public static Path curveLinearHeading(Pose start, Pose end){
