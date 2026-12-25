@@ -82,22 +82,22 @@ public class ShooterSubsystem extends FtcSubsystem {
         //get the physical distance that one radian travels
         double inchesPerSec = Constants.SHOOTER_RADIUS*radsPerSec;
         //convert to feet
-        return inchesPerSec/12.0;
+        return (inchesPerSec/12.0);
     }
 
     /**
-     * Returns exit velocity with Feet/Second accounting for efficiency
+     * Returns exit velocity with Feet/Second accounting for efficiency. Halves that speed due to a stationary backing.
      * */
     public double getBallVelocity(){
-        return getShooterSurfaceSpeed()*Constants.EFFICIENCY;
+        return getBallVelocity(shooter.getVelocity());
     }
 
     /**
-     * Returns exit velocity with Feet/Second accounting for efficiency
+     * Returns exit velocity with Feet/Second accounting for efficiency. Halves that speed due to a stationary backing.
      * @param velocity the velocity in TPS (shooter.getVelocity() works)
      * */
     public double getBallVelocity(double velocity){
-        return getShooterSurfaceSpeed(velocity)*Constants.EFFICIENCY;
+        return getShooterSurfaceSpeed(velocity)/2.0*Constants.EFFICIENCY;
     }
 
     public void setHood(double pos){
@@ -130,7 +130,7 @@ public class ShooterSubsystem extends FtcSubsystem {
      * @param distance distance from the ground in inches
      * */
     public double getExpectedHoodDegrees(double initialVelocity, double distance){
-        //TODO Adjust angle aimer with hood
+        //TODO Make sure the hood degrees and hood command match.
         //? USES A TARGETING FORMULA TO FIND THE BEST ANGLE FOR THE SHOOTER TO AIM BASED ON THE CURRENT VELOCITY
         //? It is called a Trajectory Point-Match Equation
         //? It uses a constant velocity(which the ball is after it is launched) and decides what the best angle to shoot it at is based on how far and high the target is.
