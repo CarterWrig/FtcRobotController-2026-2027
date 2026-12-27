@@ -245,7 +245,7 @@ public class Constants {
 
     public static final String CHI2C0 = "";
     public static final String CHI2C1 = "pinpoint";
-    public static final String CHI2C2 = "huskyLens";
+    public static final String CHI2C2 = "";
     public static final String CHI2C3 = "";
 
     public static final String CHAI0 = "";

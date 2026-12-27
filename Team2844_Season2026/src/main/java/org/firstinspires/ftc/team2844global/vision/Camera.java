@@ -72,7 +72,7 @@ public class Camera {
     HashMap<Integer, List<Pose>> rawPosesMap = new HashMap<>();
     HashMap<Integer, List<Pose>> medianPosesMap = new HashMap<>();
     Supplier<Pose> currentPose = ()->new Pose(0,0,0);
-    int maxCache = 0;
+    int maxAverageCache = 0;
     boolean cacheOn = false;
 
     List<Ball> allBalls;
@@ -294,7 +294,7 @@ public class Camera {
 
     /** MUST TOGGLE THE CACHE */
     public List<Ball> getFilteredBalls(){
-        if(maxCache == 0){
+        if(maxAverageCache == 0){
             return new ArrayList<>();
         }
 
@@ -302,12 +302,12 @@ public class Camera {
         medianPosesMap.forEach((k, l) -> {
             double avgX = 0.0;
             double avgY = 0.0;
-            for (int i = 0; i < Math.min(maxCache, l.size()); i++){
+            for (int i = 0; i < Math.min(maxAverageCache, l.size()); i++){
                 avgX += l.get(i).x();
                 avgY += l.get(i).y();
             }
-            avgX = avgX/(double)Math.min(maxCache, l.size());
-            avgY = avgY/(double)Math.min(maxCache, l.size());
+            avgX = avgX/(double)Math.min(maxAverageCache, l.size());
+            avgY = avgY/(double)Math.min(maxAverageCache, l.size());
 
             int matchingBallIndex = IntStream.range(0, allBalls.size())
                     .filter(i -> allBalls.get(i).getTrackID() == k)
@@ -323,16 +323,17 @@ public class Camera {
         return avgBalls;
     }
 
-    /**Set CacheSize to zero to turn off cache, a larger cache will give more accurate data for still balls and worse for moving,
+    /**Set maxAverage to zero to turn off cache, a larger cache will give more accurate data for still balls and worse for moving,
      *  but take more processing power/time.
-     *  The cacheSize is capped at 100 caches, which would average about 3 seconds of data. (~30ms per frame, 100 frames)
+     *  Set the maxAverage to one to just return the median of the balls position. (recommended while moving)
+     *  The maxAverage is capped at 100 caches, which would average about 3 seconds of data. (~30ms per frame, 100 frames)
      *  Give the camera a little time after activating the cache to get the results*/
-    public void turnOnCache(int cacheSize, Supplier<Pose> drivePose){
+    public void turnOnCache(int maxAverage, Supplier<Pose> drivePose){
         currentPose = drivePose;
-        maxCache = cacheSize;
-        cacheOn = maxCache != 0;
+        maxAverageCache = maxAverage;
+        cacheOn = maxAverageCache != 0;
         cachedBalls = new ArrayList<>(MEDIAN_CAPACITY);
-        cachedAveBalls = new ArrayList<>(maxCache);
+        cachedAveBalls = new ArrayList<>(maxAverageCache);
     }
 
     private List<Ball> track(List<Ball> balls){

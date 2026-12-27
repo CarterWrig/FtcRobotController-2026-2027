@@ -7,18 +7,23 @@ import com.pedropathing.api.Paths;
 import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+import com.pedropathing.paths.interpolator.Interpolator;
 import com.pedropathing.utils.Angle;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.vcs.valleylib.ftc.pedro.PedroSubsystem;
 
 import org.firstinspires.ftc.team2844.helpers.Constants;
+import org.firstinspires.ftc.team2844global.BotMath;
 import org.firstinspires.ftc.team2844global.collision.CollisionBox;
 import org.firstinspires.ftc.team2844.pedro.PedroConstants;
 import org.firstinspires.ftc.team2844global.GlobalConstants;
 import org.firstinspires.ftc.team2844global.MatchInfo;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 public class DriveSubsystem extends PedroSubsystem {
@@ -116,77 +121,169 @@ public class DriveSubsystem extends PedroSubsystem {
 
     /* ---------- Automatic Pathing ---------- */
 
-    private List<Pose> routeAroundCollision(Pose startPose, Pose endPose, int depth){
-        //TODO Fix wrong corners (collides if you come at it wrong and so picks further corners)
+    /**The most beautifully disgusting code you will ever read. Automatically makes a path between two points with the type of heading given.
+     * It avoids all collisions in the GlobalConstants.COLLISIONS array, does not care about walls, also endPose cannot be inside a collision.
+     * Returns null if the route is impossible for the code.
+     * CANNOT USE LINEAR OR PIECEWISE AS THE ROUTE IS CHECKED IN PIECES, AND THOSE CHANGE HEADING BASED ON WHERE IN THE PATH IT IS.*/
+    public Path autoRoute(Pose startPose, Pose endPose, Interpolator interpolator) throws NullPointerException{
+        //TODO Allow risky end poses for auto detection
+
+        //?move away from the box you are currently hitting
+        Pose backAwayPose = getBackAwayPose(startPose);
+
+        //?check for collision in straight path
+        //if collides, find path to spot that won't collide then;
+        List<Pose> route = routeAroundCollision(backAwayPose, endPose, interpolator, GlobalConstants.DEFAULT_DEPTH, new HashSet<>());
+        if(route == null){
+            return null;
+        }
+
+        //? if the path still collides with something after routeAroundCollision has run,
+        // that means the end pose is in a wall. Ignores the back away because that will have a collision at the start
+        Path autoPath = pathify(route, interpolator);
+        if(collisionInPath(autoPath, interpolator, GlobalConstants.ALL_COLLISIONS) >=0){
+            return null;
+        }
+        return Paths.path(Paths.line(startPose, backAwayPose).constant(startPose), autoPath);
+    }
+
+    /**Returns a pose that is six inches away from where the robot started,
+     * opposite to the direction of the collision that the robot is currently in.
+     * Only moves six inches currently cause that is all that is realistically needed,
+     * and I don't feel like making it variable rn*/
+    public Pose getBackAwayPose(Pose startPose){
+        //?Find collision
+        int collisionID = -1;
+        CollisionBox currentCollision = getRobotCollision(startPose);
+        for(int i = 0; i < GlobalConstants.COLLISIONS.length; i++){
+            if(GlobalConstants.COLLISIONS[i].collides(currentCollision)){
+                collisionID = i;
+            }
+        }
+
+        if(collisionID < 0) {
+            return startPose;
+        }
+
+        //?find the edges
+        Pose[] corners = GlobalConstants.COLLISIONS[collisionID].getCorners();
+        int[] edgeIDs = BotMath.getClosestEdge(collisionID, startPose);
+
+        //?find the closest point on edge and offset from that
+        Pose closestPose = CollisionBox.closestPointOnEdge(startPose, corners[edgeIDs[0]], corners[edgeIDs[1]]);
+        //?find the opposite direction
+        double degrees = BotMath.normalizeDegrees(BotMath.directionFrom(startPose, closestPose) + 180);
+        return BotMath.movePoseInDirection(startPose, 6.0, degrees);
+    }
+
+    private List<Pose> routeAroundCollision(Pose startPose, Pose endPose, Interpolator interpolator, int depth, Set<Pose> visited){
         if(depth <= 0)
             return null;
         //check for collision from start point to endpoint
         List<Pose> poses = new ArrayList<Pose>();
 
-        Path p = Paths.line(startPose, endPose).tangent();
-        int collision = collisionInPath(p);
-        if(collision >= 0){
-            //if so, look for paths around collision
-            Pose newStart = findCorner(collision, startPose, endPose);
-            if(newStart == null)
-                return null;
-            //run again with new start point
-            List<Pose> list = routeAroundCollision(newStart, endPose, depth-1);
+        Path p = Paths.line(startPose, endPose).heading(interpolator);
+        int collision = collisionInPath(p, interpolator);
 
-            if(list != null) {
-                poses.add(startPose);
-                poses.addAll(list);
-                return poses;
-            } else {
-                return null;
-            }
-        } else {
+        if(collision < 0){
             //if no collision, return poses
             poses.add(startPose);
             poses.add(endPose);
-        }
-        return poses;
-    }
-
-    private boolean possibleCorners(int j, Pose startPose){
-        if(j == -1){
-            return true;
+            return poses;
         }
 
-        Pose[] corners = GlobalConstants.COLLISIONS[j].getCorners();
+        //if so, look for paths around collision
+        List<Pose> posCorners = possibleCorners(collision, startPose, interpolator);
+        if(posCorners == null)
+            return null;
+        posCorners.removeIf(visited::contains);
 
-        for(int i = 0; i < corners.length; i++){
-            if(!corners[i].equals(startPose) && (collisionInPath(Paths.line(startPose, corners[i]).tangent()) < 0)){
-                return true;
+        //check every path by starting with the new corners
+        List<List<Pose>> fullPaths = new ArrayList<>();
+        for (int i = 0; i < posCorners.size(); i++){
+            visited.add(startPose);
+            visited.add(posCorners.get(i));
+            List<Pose> path = routeAroundCollision(posCorners.get(i), endPose, interpolator, depth-1, visited);
+            visited.remove(startPose);
+            visited.remove(posCorners.get(i));
+            if(path != null) {
+                fullPaths.add(path);
             }
         }
 
-        return false;
+        if(!fullPaths.isEmpty()) {
+            int minSize = fullPaths.stream()
+                    .mapToInt(List::size)
+                    .min()
+                    .orElseThrow();
+            fullPaths.removeIf(l ->l.size() != minSize);
+            fullPaths.sort(Comparator.comparingDouble(this::getDistanceOfPoses));
+            poses.add(startPose);
+            poses.addAll(fullPaths.get(0));
+            return poses;
+        } else {
+            return null;
+        }
     }
 
-    private Pose findCorner(int j, Pose startPose, Pose endPose){
-        Pose[] corners = Constants.SAFE_COLLISIONS[j].getCorners().clone();
+    /**Returns the ID of the CollisionBox that the robot hits along the given path. Returns -1  if it does not collide with anything*/
+    private int collisionInPath(Path p, Interpolator interpolator){
+        return collisionInPath(p, interpolator, GlobalConstants.COLLISIONS);
+    }
 
-        List<Pose> poses = new ArrayList<Pose>();
+    private int collisionInPath(Path p, Interpolator interpolator, CollisionBox[] collisions){
+        p = p.heading(interpolator);
+        double maxLength = p.curve.length();
+        for(int i = 1; i <= (int) Math.ceil(maxLength); i++){
+            double t = Math.min(Math.max(i/maxLength, 0), 1);
+            for(int j = 0; j < collisions.length; j++){
+                if(collisions[j].collides(getRobotCollision(p.get(t)))){
+                    return j;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**returns a CollisionBox of the robot with a safety margin given the current pose*/
+    public CollisionBox getRobotCollision(Pose pose){
+        double h = pose.heading();
+        double x = pose.x();
+        double y = pose.y();
+
+        double halfLength = (Constants.ROBOT_LENGTH/2.0)+Constants.SAFETY_MARGIN;
+        double halfWidth = (Constants.ROBOT_WIDTH/2.0)+Constants.SAFETY_MARGIN;
+
+        double fx = Math.cos(h)*halfLength;
+        double fy = Math.sin(h)*halfLength;
+        double lx = -Math.sin(h)*halfWidth;
+        double ly = Math.cos(h)*halfWidth;
+        return new CollisionBox(
+                new Pose(x - fx - lx, y - fy - ly),
+                new Pose(x + fx - lx, y + fy - ly),
+                new Pose(x + fx + lx, y + fy + ly),
+                new Pose(x - fx + lx, y - fy + ly)
+        );
+    }
+
+    /**Returns a list of corners that the robot can safely drive to. Sorted by proximity to robot.
+     * Corners refer to the corners of collision boxes that are moved a safe distance away*/
+    private List<Pose> possibleCorners(int j, Pose startPose, Interpolator interpolator){
+        if(j < 0){
+            return null;
+        }
+
+        Pose[] corners = Constants.SAFE_COLLISIONS[j].getCorners();
+
+        List<Pose> poses = new ArrayList<>();
+        //? find all corners on this collision that the robot can safely drive to and that the robot is not on
         for(int i = 0; i < corners.length; i++){
-            if(!corners[i].equals(startPose) && (collisionInPath(Paths.line(startPose, corners[i]).tangent()) < 0)){
+            if(!corners[i].equals(startPose) && (collisionInPath(Paths.line(startPose, corners[i]).heading(interpolator), interpolator) < 0)){
                 poses.add(corners[i]);
             }
         }
-
-        if(poses.isEmpty())
-            return null;
-
-        double minLength = lineLength(startPose, poses.get(0), endPose);
-        int index = 0;
-        for (int k = 1; k < poses.size(); k++){
-            double check = lineLength(startPose, poses.get(k), endPose);
-            if(check < minLength){
-                minLength = check;
-                index = k;
-            }
-        }
-        return poses.get(index);
+        poses.sort(Comparator.comparingDouble(p -> p.distance(startPose)));
+        return poses;
     }
 
     private double lineLength(Pose startPose, Pose middlePose, Pose endPose){
@@ -195,7 +292,7 @@ public class DriveSubsystem extends PedroSubsystem {
         return startLength + endLength;
     }
 
-    private Path pathify(List<Pose> poses){
+    private Path pathify(List<Pose> poses, Interpolator interpolator){
         List<Path> curveList = new ArrayList<Path>();
         for(int i = 1; i < poses.size()-1; i++){
             Pose[] curves = makeCurvy(poses.get(i-1), poses.get(i), poses.get(i+1));
@@ -205,17 +302,27 @@ public class DriveSubsystem extends PedroSubsystem {
         List<Path> pathList = new ArrayList<Path>();
         Pose start = poses.get(0);
         for(int k = 0; k < curveList.size(); k++){
-            pathList.add(Paths.line(start, curveList.get(k).curve.startPoint().toPose()).tangent());
+            pathList.add(Paths.line(start, curveList.get(k).curve.startPoint().toPose()).heading(interpolator));
             pathList.add(curveList.get(k));
             start = curveList.get(k).curve.endPoint().toPose();
         }
-        pathList.add(Paths.line(start, poses.get(poses.size()-1)).tangent());
+        pathList.add(Paths.line(start, poses.get(poses.size()-1)).heading(interpolator));
 
-        return combinePaths(pathList);
+        return combinePaths(pathList, interpolator);
     }
 
-    private Path combinePaths(List<Path> paths){
-        return Paths.path(paths.toArray(new Path[0])).tangent();
+    private Path combinePaths(List<Path> paths, Interpolator interpolator){
+        return Paths.path(paths.toArray(new Path[0])).heading(interpolator);
+    }
+
+    /**Returns the total distance in inches between each point in a non-null list of poses with a size greater than 1.*/
+    private double getDistanceOfPoses(List<Pose> poses){
+        double sum = 0.0;
+        for(int i = 0; i < poses.size()-1; i++){
+            sum += poses.get(i).distance(poses.get(i+1));
+        }
+
+        return sum;
     }
 
     private Pose[] makeCurvy(Pose previous, Pose mid, Pose next){
@@ -240,64 +347,10 @@ public class DriveSubsystem extends PedroSubsystem {
         };
     }
 
-    /**Returns the ID of the CollisionBox that the robot hits along the given path. Returns -1  if it does not collide with anything*/
-    private int collisionInPath(Path p){
-        p = p.tangent();
-        double maxLength = p.curve.length();
-        for(int i = 1; i <= (int) Math.ceil(maxLength); i++){
-            double t = Math.min(Math.max(i/maxLength, 0), 1);
-            for(int j = 0; j < GlobalConstants.COLLISIONS.length; j++){
-                if(GlobalConstants.COLLISIONS[j].collides(getRobotCollision(p.get(t)))){
-                    return j;
-                }
-            }
-        }
-        return -1;
-    }
 
-    public Path autoRoute(Pose p) throws NullPointerException{
-        return autoRoute(getPose(), p);
-    }
+    /* ---------- Pose and heading ---------- */
 
-    public Path autoRoute(Supplier<Pose> p) throws NullPointerException{
-        return autoRoute(getPose(), p.get());
-    }
-    public Path autoRoute(Pose startPose, Pose endPose) throws NullPointerException{
-        //TODO Back away from collisions that you start in
-        //TODO Allow risky end poses for auto detection
-        //TODO Investigate linear routing
-        //TODO Find out how to get the tangent at a point in a path, then retroactively make a path that has that constant heading the whole time
-        //check for collision in straight path
-        //if collides, find path to spot that won't collide then;
-        List<Pose> poses = routeAroundCollision(startPose, endPose, GlobalConstants.DEFAULT_DEPTH);
-        return poses != null ? pathify(poses): null;
-    }
-
-    /**returns a CollisionBox of the robot with a safety margin given the current pose*/
-    public CollisionBox getRobotCollision(Pose pose){
-        double h = pose.heading();
-        double x = pose.x();
-        double y = pose.y();
-
-        double halfLength = (Constants.ROBOT_LENGTH/2.0)+Constants.SAFETY_MARGIN;
-        double halfWidth = (Constants.ROBOT_WIDTH/2.0)+Constants.SAFETY_MARGIN;
-
-        double fx = Math.cos(h)*halfLength;
-        double fy = Math.sin(h)*halfLength;
-        double lx = -Math.sin(h)*halfWidth;
-        double ly = Math.cos(h)*halfWidth;
-        return new CollisionBox(
-                new Pose(x - fx - lx, y - fy - ly),
-                new Pose(x + fx - lx, y + fy - ly),
-                new Pose(x + fx + lx, y + fy + ly),
-                new Pose(x - fx + lx, y - fy + ly)
-        );
-    }
-
-    /* ===================== Pose and heading ===================== */
-
-    /* getPose() comes from PedroSubsystem and returns follower.pose(). */
-
+    /** getPose() comes from PedroSubsystem and returns follower.pose(). */
     public void setPose(Pose pose) {
         follower.setPose(pose);
     }
@@ -347,6 +400,7 @@ public class DriveSubsystem extends PedroSubsystem {
         );
     }
 
+    /* ---------- TURNING ---------- */
     /**
      * Starts an in-place turn to an absolute field heading.
      *
@@ -378,4 +432,49 @@ public class DriveSubsystem extends PedroSubsystem {
         return follower.holding() && follower.isBusy();
     }
 
+
+    /* ---------- Overloads ---------- */
+    //?AutoRoute overloads
+    public Path autoRoute(Pose p) throws NullPointerException{
+        return autoRoute(getPose(), p);
+    }
+    public Path autoRoute(Pose p, Interpolator interpolator) throws NullPointerException{
+        return autoRoute(getPose(), p, interpolator);
+    }
+    public Path autoRoute(Supplier<Pose> p) throws NullPointerException{
+        return autoRoute(getPose(), p.get());
+    }
+    public Path autoRoute(Supplier<Pose> p, Interpolator interpolator) throws NullPointerException{
+        return autoRoute(getPose(), p.get(), interpolator);
+    }
+    public Path autoRoute(Pose startPose, Pose endPose){
+        return autoRoute(startPose, endPose, Interpolator.tangent);
+    }
+
+    //other overloads
+
+
+    /* ---------- DEAD? CODE ---------- */
+    /**DO NOT USE, OLD CODE, MAYBE USEFUL IF CHANGED*/
+    private Pose findCorner(int j, Pose startPose, Pose endPose, Interpolator interpolator) {
+        List<Pose> poses = possibleCorners(j, startPose, interpolator);
+
+        if(poses == null || poses.isEmpty())
+            return null;
+
+        //?find any routes that don't collide again and return the shortest one
+        List<Pose> noCollisions = new ArrayList<>();
+        for (int k = 0; k < poses.size(); k++){
+            if(collisionInPath(Paths.line(poses.get(k), endPose), interpolator) < 0){
+                noCollisions.add(poses.get(k));
+            }
+        }
+        noCollisions.sort(Comparator.comparingDouble(p -> lineLength(startPose, p, endPose)));
+        if(!noCollisions.isEmpty()) {
+            return noCollisions.get(0);
+        }
+        //?
+
+        return null;
+    }
 }

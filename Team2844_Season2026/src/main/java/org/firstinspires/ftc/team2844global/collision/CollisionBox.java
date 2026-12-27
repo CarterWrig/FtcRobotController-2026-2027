@@ -131,13 +131,13 @@ public class CollisionBox implements Collider{
     }
 
     /**Shortest distance from point to the line segment a->b.*/
-    private static double distanceToEdge(Pose point, Pose a, Pose b){
+    public static double distanceToEdge(Pose point, Pose a, Pose b){
         Pose closest = closestPointOnEdge(point, a, b);
         return Math.hypot(point.x() - closest.x(), point.y() - closest.y());
     }
 
     /**The point on the line segment a->b closest to point.*/
-    private static Pose closestPointOnEdge(Pose point, Pose a, Pose b){
+    public static Pose closestPointOnEdge(Pose point, Pose a, Pose b){
         double edgeX = b.x() - a.x();
         double edgeY = b.y() - a.y();
         double lengthSquared = edgeX * edgeX + edgeY * edgeY;
