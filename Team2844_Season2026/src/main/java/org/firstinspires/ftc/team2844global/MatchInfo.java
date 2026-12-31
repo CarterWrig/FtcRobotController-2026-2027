@@ -22,6 +22,9 @@ public class MatchInfo {
 
     /* --------- HIVE DATA --------- */
     public static boolean stationary = true;
+    /**Which side of OUR hive the Limelight says is tipped up (GlobalConstants.AUDIENCE_SIDE or BACK_SIDE).
+     * NO_TARGET = the Limelight doesn't know right now. Set by LimelightSubsystem, read by HotZones.isActive.*/
+    public static int activeSide = GlobalConstants.NO_TARGET;
 
     public static void changeSide(int newSide){
         side = newSide;
@@ -72,5 +75,6 @@ public class MatchInfo {
         estimatedSide = GlobalConstants.NO_TARGET;
         alliance = GlobalConstants.NO_ALLIANCE;
         stationary = true;
+        activeSide = GlobalConstants.NO_TARGET;
     }
 }
