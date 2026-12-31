@@ -14,9 +14,9 @@ import com.vcs.valleylib.ftc.input.Trigger;
 import org.firstinspires.ftc.team2844.autos.AutoPaths;
 import org.firstinspires.ftc.team2844.commands.CommandFactory;
 import org.firstinspires.ftc.team2844.commands.drive.GoToCmd;
+import org.firstinspires.ftc.team2844.commands.shoot.ShooterFactory;
 import org.firstinspires.ftc.team2844.commands.turret.DefaultTurretCmd;
 import org.firstinspires.ftc.team2844.helpers.Constants;
-import org.firstinspires.ftc.team2844.helpers.HotZones;
 import org.firstinspires.ftc.team2844.helpers.Subsystems;
 import org.firstinspires.ftc.team2844global.GlobalConstants;
 import org.firstinspires.ftc.team2844global.MatchInfo;
@@ -24,7 +24,7 @@ import org.firstinspires.ftc.team2844global.collision.CollisionBox;
 
 //TODO Driver practice time with the finished teleop
 public class TeleOpContainer extends RobotContainer {
-    public enum Cycle {IDLE, INTAKE, PREPARE, SHOOT, OUTTAKE}
+    public enum Cycle {IDLE, INTAKE, SHOOT, OUTTAKE}
 
     Subsystems subsystems;
 
@@ -51,13 +51,13 @@ public class TeleOpContainer extends RobotContainer {
     final Trigger relativeSwitch;
     final Trigger autoShootSwitch;
 
-    /* ---------- Hot Zones ---------- */
-    /**This alliance's hot zones, mirrored from Constants.HOT_ZONES once at startup.*/
-    final CollisionBox[] hotZones;
-    /**Operator can turn automatic shooting off if it starts doing something dumb.*/
-    boolean autoShoot;
-    /**True while auto shooting is on and the robot center is in a hot zone.*/
-    final Trigger inHotZone;
+    /* ---------- Shooter ---------- */
+    /**Builds the shooter state machine and owns the hot zones (see ShooterFactory).*/
+    final ShooterFactory shooter;
+    /**Runs next to teleOpCycle, so the robot can spin up/aim/shoot while driving and intaking.*/
+    StateMachine<ShooterFactory.Shot> shooterCycle;
+    /**Set when the driver taps shoot, cleared when the robot is empty or the driver goes back to intaking.*/
+    boolean shootRequested = false;
 
 
     StateMachine<Cycle> teleOpCycle;
@@ -99,23 +99,21 @@ public class TeleOpContainer extends RobotContainer {
         this.autoShootSwitch = operator.dpadUp(); //Turns hot zone auto shooting on/off
 
 
-        /* ---------- HOT ZONES ---------- */
-        //TODO Automatically shoot within hot zones (make a completely seperate state machine that runs just the shooter) Using these triggers
+        /* ---------- SHOOTER ---------- */
         //!MatchInfo.alliance has to be set before this (TeleOpBase does it first thing)
-        hotZones = HotZones.forAlliance(MatchInfo.alliance);
-        autoShoot = Constants.AUTO_SHOOT_DEFAULT;
-        inHotZone = new Trigger(
-                () -> autoShoot && HotZones.inHotZone(hotZones, subsystems.drive.getPose()));
+        shooter = new ShooterFactory(subsystems, defaultTurretCmd, MatchInfo.alliance);
 
-        //?An auto shot also needs the turret on target, so it doesn't dump balls while the turret is still swinging.
-        //?The shoot button skips that check, the driver is trusted to know what they're doing.
-        Trigger autoShootReady = inHotZone
-                .and(() -> subsystems.turret.aimedAtTarget(Constants.AUTO_SHOOT_AIM_TOLERANCE));
+        //?Tapping shoot spins up and aims until the robot is empty (or the driver goes back to intaking).
+        //?Holding it feeds the balls in. Hot zones do both on their own (see ShooterFactory).
+        shootButton.onTrue(new InstantCommand(() -> shootRequested = !subsystems.intake.empty()));
+        intakeButton.onTrue(new InstantCommand(() -> shootRequested = false));
+        new Trigger(subsystems.intake::empty).onTrue(new InstantCommand(() -> shootRequested = false));
 
-        //?Shoot when the driver holds the button OR the robot is ready in a hot zone, as long as a shooter is at speed
-        Trigger readyToShoot = shootButton.or(autoShootReady)
-                        .and(() -> subsystems.nectar.atVelocity() ||
-                        subsystems.pollen.atVelocity());
+        shooterCycle = shooter.getStateMachine(
+                () -> shootRequested,
+                shootButton,
+                () -> teleOpCycle.isIn(Cycle.OUTTAKE));
+        Trigger feeding = new Trigger(shooterCycle.in(ShooterFactory.Shot.SHOOT));
 
         Trigger ballToTransfer = new Trigger(() ->
                 teleOpCycle.getTimeInState() > 0.5
@@ -130,51 +128,20 @@ public class TeleOpContainer extends RobotContainer {
                 && transferTimer.milliseconds() <= 400);
         runTransfer.whileTrue(subsystems.transfer.runEnd(subsystems.transfer::fastTransfer, subsystems.transfer::stop));
 
+        //?This machine only runs the intake side. The shooter (flywheels, gates, turret tracking) is shooterCycle.
         teleOpCycle = new StateMachine<>(Cycle.IDLE) //initial state
                 /*--- states ---*/
-                //?IDLE: close the gates then turn on the transfer
-                .onEnter(Cycle.IDLE, () ->{
-                    subsystems.transfer.closeGates();
-                    defaultTurretCmd.setTrack(false);
-                })
+                //?IDLE: stop the intake (unless it is spitting out an extra ball)
                 .state(Cycle.IDLE, () -> {
                     if(!subsystems.intake.overfull()) {
                         subsystems.intake.stopIntake();
                     }
-                    subsystems.nectar.idleShoot();
-                    subsystems.pollen.idleShoot();
                 })
                 //?INTAKE: turn on the intake
                 .state(Cycle.INTAKE, subsystems.intake::intake)
 
-                //?PREPARE: turn off transfer, open gates, aim the turret to the target, spinup both shooters
-                .onEnter(Cycle.PREPARE, () -> {
-                    subsystems.transfer.stop();
-                    subsystems.intake.stopIntake();
-                })
-                .state(Cycle.PREPARE, () -> {
-                    subsystems.nectar.shoot();
-                    subsystems.pollen.shoot();
-                    defaultTurretCmd.setTrack(true);
-                })
-                //?SHOOT: transfers balls into shooter when at velocity(due to transition requirements)
-                .state(Cycle.SHOOT, () -> {
-                    if(subsystems.nectar.atVelocity()){
-                        subsystems.transfer.openNectarGate();
-                    } else {
-                        subsystems.transfer.closeNectarGate();
-                    }
-                    if(subsystems.pollen.atVelocity()){
-                        subsystems.transfer.openPollenGate();
-                    } else {
-                        subsystems.transfer.closePollenGate();
-                    }
-                    subsystems.nectar.shoot();
-                    subsystems.pollen.shoot();
-                    defaultTurretCmd.setTrack(true);
-                    subsystems.transfer.fastTransfer();
-                    subsystems.intake.intake();
-                })
+                //?SHOOT: hands off the intake and transfer, the shooter machine is feeding balls with them
+                .state(Cycle.SHOOT, () -> {})
 
                 //?OUTTAKE: spits out the balls
                 // Reached by force state on button press
@@ -187,33 +154,19 @@ public class TeleOpContainer extends RobotContainer {
                     subsystems.transfer.stop();
                 })
 
+                /*--- shooter ---*/
+                //Let go of the intake while the shooter feeds, then go back to whatever the driver is holding
+                //Declared first so it wins over the intake button in the same loop
+                .transition(Cycle.IDLE, Cycle.SHOOT, feeding)
+                .transition(Cycle.INTAKE, Cycle.SHOOT, feeding)
+                .transition(Cycle.SHOOT, Cycle.INTAKE, feeding.negate().and(intakeButton))
+                .transition(Cycle.SHOOT, Cycle.IDLE, feeding.negate())
+
                 /*--- transition buttons ---*/
                 //?Intake
                 //acts like an intake button with proper procedure
                 .transition(Cycle.IDLE, Cycle.INTAKE, intakeButton)
-                .transition(Cycle.INTAKE, Cycle.IDLE, intakeButton.negate())
-                //?Shooter
-                //Acts like a shoot button with proper procedure
-                .transition(Cycle.PREPARE, Cycle.SHOOT, readyToShoot)
-                .transition(Cycle.SHOOT, Cycle.PREPARE, readyToShoot.negate())
-
-                /*--- auto transitions ---*/
-                //Switches from idling or intaking to preparing for the shooter when it has 4 balls
-                .transition(Cycle.INTAKE, Cycle.PREPARE, subsystems.intake::full)
-                .transition(Cycle.IDLE, Cycle.PREPARE, subsystems.intake::full)
-                //Switches from shooting or preparing to idling when it is empty
-                .transition(Cycle.PREPARE, Cycle.IDLE, subsystems.intake::empty)
-
-                /*--- fast tracks ---*/
-                //Fast track to shooting/intaking
-                .transition(Cycle.IDLE, Cycle.PREPARE, shootButton.and(() -> !subsystems.intake.empty()))
-                .transition(Cycle.PREPARE, Cycle.IDLE, intakeButton.and(() -> !subsystems.intake.full()))
-
-                /*--- hot zones ---*/
-                //Driving into a hot zone with balls acts like pressing the shoot button.
-                //Declared last so the intake button and the normal transitions always win.
-                //Only from IDLE, so it never interrupts the driver while they're holding intake.
-                .transition(Cycle.IDLE, Cycle.PREPARE, inHotZone.and(() -> !subsystems.intake.empty()));
+                .transition(Cycle.INTAKE, Cycle.IDLE, intakeButton.negate());
 
         configureBindings();
     }
@@ -345,7 +298,7 @@ public class TeleOpContainer extends RobotContainer {
             defaultTurretCmd.setTrack(true);
         }));
 
-        autoShootSwitch.onTrue(new InstantCommand(() -> autoShoot = !autoShoot));
+        autoShootSwitch.onTrue(new InstantCommand(() -> shooter.setAutoShoot(!shooter.getAutoShoot())));
     }
 
     public void configureOperator(){
@@ -360,16 +313,32 @@ public class TeleOpContainer extends RobotContainer {
         return teleOpCycle;
     }
 
+    public Command getShooterMachine(){
+        return shooterCycle;
+    }
+
     /* ---------- GETTERS FOR TELEMETRY ---------- */
+    public ShooterFactory.Shot getShooterState(){
+        return shooterCycle.getState();
+    }
+
     public boolean isAutoShootOn(){
-        return autoShoot;
+        return shooter.getAutoShoot();
     }
 
     public boolean isInHotZone(){
-        return inHotZone.getAsBoolean();
+        return shooter.inHotZone();
+    }
+
+    public boolean isInBufferZone(){
+        return shooter.inBufferZone();
     }
 
     public CollisionBox[] getHotZones(){
-        return hotZones;
+        return shooter.getHotZones();
+    }
+
+    public CollisionBox[] getBufferZones(){
+        return shooter.getBufferZones();
     }
 }

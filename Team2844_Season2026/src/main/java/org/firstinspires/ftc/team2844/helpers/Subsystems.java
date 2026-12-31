@@ -125,19 +125,25 @@ public class Subsystems {
         if(!Constants.SHOOT_WHILE_MOVING)
             return target;
 
-        Pose aim = target;
-        for(int i = 0; i < Constants.SOTM_ITERATIONS; i++){
-            double timeOfFlight = pollen.getTimeOfFlight(drive.getDistance(aim));
-            //?no valid shot from here, keep the best answer so far
-            if(timeOfFlight == GlobalConstants.NO_TIME)
-                break;
-            aim = drive.getVirtualTarget(target, timeOfFlight);
-        }
-        return aim;
+        //?the math lives in ShootWhileMoving so it can be unit tested. NO_TIME (-1) stops the loop there
+        return ShootWhileMoving.solve(drive.getPose(), target,
+                drive.getXVelocity(), drive.getYVelocity(),
+                pollen::getTimeOfFlight,
+                Constants.SOTM_ITERATIONS, Constants.SOTM_VELOCITY_SCALE, Constants.SOTM_MIN_SPEED);
     }
 
     /**@return the point being aimed at this loop. Same as the real target when standing still.*/
     public Pose getVirtualTarget(){
         return virtualTarget;
+    }
+
+    /**@return how far (inches) the virtual target is from the real target this loop. 0 when still or SOTM is off.*/
+    public double getSotmOffset(){
+        return ShootWhileMoving.distance(virtualTarget, new Pose(MatchInfo.targetX, MatchInfo.targetY));
+    }
+
+    /**@return the time of flight (seconds) used for the shot distance this loop, or GlobalConstants.NO_TIME.*/
+    public double getSotmTimeOfFlight(){
+        return pollen.getTimeOfFlight(pollen.getDistance());
     }
 }

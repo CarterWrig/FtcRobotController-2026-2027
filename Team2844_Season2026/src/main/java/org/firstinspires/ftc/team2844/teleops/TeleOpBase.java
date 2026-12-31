@@ -63,6 +63,8 @@ public abstract class TeleOpBase extends CommandOpMode {
         subsystems.pollen.setHoodDegrees(Constants.MIN_HOOD_DEGREE);
         //!Starts the statemachine that controls everything, do not forget it!
         CommandScheduler.getInstance().schedule(container.getStateMachine());
+        //!The shooter runs as its own statemachine next to it, so it can shoot while driving/intaking
+        CommandScheduler.getInstance().schedule(container.getShooterMachine());
     }
 
     @Override
@@ -71,6 +73,7 @@ public abstract class TeleOpBase extends CommandOpMode {
         subsystems.update();
         //Telemetry goes here
         telemetryBus.put("State         ", container.teleOpCycle.getState());
+        telemetryBus.put("Shooter State ", container.getShooterState());
         telemetryBus.put("Aimed at      ",  subsystems.turret.getAbsoluteDegrees());
         telemetryBus.put("Aimed ", subsystems.turret.aimed());
         telemetryBus.put("Aimed at Zero ", subsystems.turret.aimedAt(0.0));
@@ -84,9 +87,13 @@ public abstract class TeleOpBase extends CommandOpMode {
         //?Shoot while moving and hot zones
         telemetryBus.put("Auto Shoot    ", container.isAutoShootOn());
         telemetryBus.put("In Hot Zone   ", container.isInHotZone());
+        telemetryBus.put("In Buffer Zone", container.isInBufferZone());
         telemetryBus.put("Virtual Target", String.format("(%.1f, %.1f)",
                 subsystems.getVirtualTarget().x(), subsystems.getVirtualTarget().y()));
         telemetryBus.put("Shot Distance ", subsystems.pollen.getDistance());
+        telemetryBus.put("SOTM Offset   ", subsystems.getSotmOffset());
+        telemetryBus.put("SOTM Flight s ", subsystems.getSotmTimeOfFlight());
+        telemetryBus.put("Robot Speed   ", subsystems.drive.getSpeed());
         telemetryBus.put("Target", MatchInfo.target);
         telemetryBus.put("Distance to Target .", subsystems.distance());
         telemetryBus.put("Heading in degrees", subsystems.drive.getHeadingDegrees());
@@ -112,6 +119,16 @@ public abstract class TeleOpBase extends CommandOpMode {
         //?Hot zones outlined in yellow
         field.setStyle("yellow", "yellow", 1.0);
         for(CollisionBox zone : container.getHotZones()){
+            Pose[] corners = zone.getCorners();
+            for(int i = 0; i < corners.length; i++){
+                Pose next = corners[(i + 1) % corners.length];
+                field.moveCursor(corners[i].x(), corners[i].y());
+                field.line(next.x(), next.y());
+            }
+        }
+        //?Buffer zones (spin up and track, no shooting yet) outlined in orange
+        field.setStyle("orange", "orange", 0.5);
+        for(CollisionBox zone : container.getBufferZones()){
             Pose[] corners = zone.getCorners();
             for(int i = 0; i < corners.length; i++){
                 Pose next = corners[(i + 1) % corners.length];
