@@ -153,6 +153,8 @@ public class LimelightSubsystem extends FtcSubsystem {
             if (getPipeline() != MatchInfo.target) {
                 setPipeline(MatchInfo.target);
                 clearArrays();
+                //?new side, the old answer is about the other side of the hive
+                MatchInfo.activeSide = GlobalConstants.NO_TARGET;
             }
             latestResult = limelight.getLatestResult();
             if(valid()){
@@ -180,6 +182,7 @@ public class LimelightSubsystem extends FtcSubsystem {
             } else if(timeSinceValid.time(TimeUnit.MILLISECONDS) > 500){
                 //?Clear everything if it hasn't seen the hive in a while
                 clearArrays();
+                MatchInfo.activeSide = GlobalConstants.NO_TARGET;
             }
 
             tippingTimer();
@@ -189,6 +192,14 @@ public class LimelightSubsystem extends FtcSubsystem {
                 MatchInfo.stationary =
                         !(Math.abs(BotMath.normalizeDegrees(medianPitch.get(0) - medianPitch.get(medianPitch.size() - 1)))
                         + Math.abs(BotMath.normalizeDegrees(medianRoll.get(0)  - medianRoll.get(medianRoll.size() - 1))) > Constants.TIP_THRESHOLD);
+
+                //?Active hive side for the hot zones: the tag of the side we are aiming at (MatchInfo.side) is
+                //? in view and the hive has settled, so that side is the tipped up one. While it is tipping, keep the last answer.
+                //TODO The Limelight can't tell which end is up on its own yet ("no directions"), it only confirms MatchInfo.side.
+                //TODO  Once it can, set activeSide from that instead
+                if(MatchInfo.stationary){
+                    MatchInfo.activeSide = MatchInfo.side;
+                }
             }
 
 

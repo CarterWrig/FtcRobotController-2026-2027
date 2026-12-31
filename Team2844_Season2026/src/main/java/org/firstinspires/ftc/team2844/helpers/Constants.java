@@ -144,19 +144,42 @@ public class Constants {
     //?  - Any number of corners works, and you can add more zones to HOT_ZONES.
     //?  - The check uses the robot CENTER (the Pedro pose), not the whole robot box.
     //?  - Turn on the Panels field to see them drawn in yellow while you drive.
+    //?  - Every zone also needs its hive side in HOT_ZONE_SIDES (same index), so only the
+    //?    tipped up hive's zone is active (see HotZones.isActive).
     /**Blue's back-side lane in front of the blue hive's back face, opening toward the back wall.
-     * Mirrors to red's audience-side lane in front of the red hive. ROUGH numbers from the annotated map.*/
-    //TODO Define hot zones: these corners are rough numbers from the annotated map, set the real ones
+     * Mirrors to red's audience-side lane in front of the red hive.
+     * <p>What is grounded and what isn't:
+     * <br>- y of the hive end = the back face of GlobalConstants.BLUE_HIVE_COLLISION (91.475),
+     *   so the zone starts right where the hive stops (was 91.5 off the map).
+     * <br>- y of the far end = the back wall, GlobalConstants.FIELD_SIZE (144).
+     * <br>- the 4 x values (76, 96, 126, 25) are still ROUGH numbers from the annotated map.
+     *   Nothing in GlobalConstants describes the lane edges (the hive box is only 2 in wide), so they can't be derived.*/
+    //TODO Define hot zones: measure the lane edges (the 4 x values) on the real field and set them
     public static final Pose[] LANE_HOT_ZONE = new Pose[]{
-            new Pose(76.0, 91.5),   //hive end, field center side
-            new Pose(96.0, 91.5),   //hive end, alliance wall side
-            new Pose(126.0, 144.0), //back wall, alliance wall side
-            new Pose(25.0, 144.0)   //back wall, far side
+            new Pose(76.0, 91.475),   //hive end, field center side
+            new Pose(96.0, 91.475),   //hive end, alliance wall side
+            new Pose(126.0, GlobalConstants.FIELD_SIZE), //back wall, alliance wall side
+            new Pose(25.0, GlobalConstants.FIELD_SIZE)   //back wall, far side
     };
     /**Every hot zone, in BLUE coordinates. Add new Pose[] zones here.*/
     public static final Pose[][] HOT_ZONES = new Pose[][]{
             LANE_HOT_ZONE
     };
+    /**Which hive side each zone in HOT_ZONES faces, written for BLUE (GlobalConstants.BACK_SIDE or AUDIENCE_SIDE).
+     * Same index as HOT_ZONES. A zone is only active while that side of the hive is the tipped up one.
+     * <p>!Red is NOT the same side: the AutoPaths.RED mirror flips y, so blue's back-side lane becomes red's
+     * audience-side lane. HotZones.sideFor() does that swap, so always write the BLUE side here.
+     * <p>Use GlobalConstants.NO_TARGET for a zone that doesn't face a hive (always active).*/
+    public static final int[] HOT_ZONE_SIDES = new int[]{
+            GlobalConstants.BACK_SIDE //LANE_HOT_ZONE
+    };
+    /**How far (inches) the buffer zone sticks out past each hot zone. In the buffer the turret starts
+     * tracking the target but the robot doesn't shoot yet, so it is already aimed when it enters the zone.*/
+    //TODO tune on the field
+    public static double HOT_ZONE_BUFFER = 12.0;
+    /**What to do when the Limelight hasn't said which hive side is up (not plugged in, tag not seen, just switched sides).
+     * true = every zone is active (how it worked before hot zones knew about the hive), false = no zone is active.*/
+    public static boolean HOT_ZONES_ALL_ACTIVE_WITHOUT_LIMELIGHT = true;
     /**If auto shooting starts on (operator dpad up toggles it during the match).*/
     public static boolean AUTO_SHOOT_DEFAULT = true;
     /**How close (degrees) the turret has to be to the target before an AUTO shot feeds balls.
