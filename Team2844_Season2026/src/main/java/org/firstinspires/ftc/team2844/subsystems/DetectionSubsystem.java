@@ -269,7 +269,8 @@ public class DetectionSubsystem extends FtcSubsystem {
         //TODO add points for being away from the wall.
         int desireScore = 0;
         //?Add a 100 point boost for being in active hot Zone
-        if(MatchInfo.getActiveHotZone().collides(new CollisionCircle(ball.getPose(), ball.getBallRadius()))){
+        if(MatchInfo.getActiveHotZone() != null &&
+                MatchInfo.getActiveHotZone().collides(new CollisionCircle(ball.getPose(), ball.getBallRadius()))){
             desireScore += 100;
         }
 

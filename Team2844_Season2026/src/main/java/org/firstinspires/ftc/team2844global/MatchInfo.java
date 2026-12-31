@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.team2844global;
 
 
+import org.firstinspires.ftc.team2844.helpers.Constants;
 import org.firstinspires.ftc.team2844.helpers.HotZones;
 import org.firstinspires.ftc.team2844global.collision.CollisionBox;
 
@@ -69,17 +70,12 @@ public class MatchInfo {
         }
     }
 
-    public static CollisionBox getActiveHotZone(){
-        int index = (alliance == GlobalConstants.RED_ALLIANCE)
-                ? oppositeSide(side)
-                : side;
-        return HotZones.forAlliance(alliance)[index];
-    }
-
-    public static int oppositeSide(int side){
-        return side == GlobalConstants.BACK_SIDE
-                ? GlobalConstants.AUDIENCE_SIDE
-                : GlobalConstants.BACK_SIDE;
+    /**CAN RETURN NULL, returns the collisionBox of the active hotZone for the alliance and side stored in matchInfo*/
+    public static CollisionBox getActiveHotZone() {
+        if(side == GlobalConstants.NO_TARGET){
+            return null;
+        }
+        return HotZones.forAlliance(alliance)[side];
     }
 
     public static void reset(){

@@ -124,58 +124,18 @@ public class Constants {
     public static double SOTM_MIN_SPEED = 2.0;
     /**true = time of flight comes from the trajectory math in ShooterSubsystem (needs EFFICIENCY to be real).
      * false = use the measured SOTM_TIME_OF_FLIGHT below.
-     * <p>!Left false on purpose until EFFICIENCY is measured. Since the underhand change (ball speed halved),
-     * the math thinks the ball leaves at ~21 ft/s and picks a 65-83 degree lob, which works out to ~1.0-1.1 s
-     * of flight from 3 to 9 ft, and no shot past ~9.5 ft (the lob would need less than MIN_HOOD_DEGREE).*/
+     * <p>!Left false on purpose: with EFFICIENCY 0.85 the math thinks the ball leaves at ~42 ft/s and picks an
+     * ~88 degree lob, which works out to a ~2.5 s flight. That would lead the target by about 100 inches.*/
     public static boolean SOTM_USE_MODEL_TOF = false;
-    /**Measured time of flight in seconds. Film a shot (slow-mo) and count from leaving the shooter to the cell.
-     * In measured mode only SOTM_TIME_OF_FLIGHT * SOTM_VELOCITY_SCALE matters, so measure this first, then tune the scale.*/
-    //TODO MEASURE THIS, 0.5 is a placeholder (the model above guesses ~1.1 s)
+    /**Measured time of flight in seconds. Film a shot (slow-mo) and count from leaving the shooter to the cell.*/
+    //TODO MEASURE THIS, 0.5 is a placeholder
     public static double SOTM_TIME_OF_FLIGHT = 0.5;
-    /**Cap on the model's time of flight so a bad model can't throw the aim across the field.
-     * Has to be above the real flight time (~1.1 s with the underhand shooter) or it flattens the model.*/
-    public static double SOTM_MAX_TIME_OF_FLIGHT = 1.5;
+    /**Cap on the model's time of flight so a bad model can't throw the aim across the field.*/
+    public static double SOTM_MAX_TIME_OF_FLIGHT = 1.0;
 
 
     /* ---------- HOT ZONES ---------- */
-    //? Places on the field where the teleop automatically shoots (like the shoot button is held).
-    //? HOW TO CHANGE THEM:
-    //?  - Write every corner in BLUE field coordinates (Pedro, 0-144). Red is mirrored automatically
-    //?    with AutoPaths.RED, the same mirror the autos use, so never write red coords by hand.
-    //?  - Corners go in order around the shape (clockwise or counterclockwise, not criss-crossed).
-    //?  - Shapes must be convex (no dents), because CollisionBox.contains() only works for convex shapes.
-    //?  - Any number of corners works, and you can add more zones to HOT_ZONES.
-    //?  - The check uses the robot CENTER (the Pedro pose), not the whole robot box.
-    //?  - Turn on the Panels field to see them drawn in yellow while you drive.
-    //?  - Every zone also needs its hive side in HOT_ZONE_SIDES (same index), so only the
-    //?    tipped up hive's zone is active (see HotZones.isActive).
-    /**Blue's back-side lane in front of the blue hive's back face, opening toward the back wall.
-     * Mirrors to red's audience-side lane in front of the red hive.
-     * <p>What is grounded and what isn't:
-     * <br>- y of the hive end = the back face of GlobalConstants.BLUE_HIVE_COLLISION (91.475),
-     *   so the zone starts right where the hive stops (was 91.5 off the map).
-     * <br>- y of the far end = the back wall, GlobalConstants.FIELD_SIZE (144).
-     * <br>- the 4 x values (76, 96, 126, 25) are still ROUGH numbers from the annotated map.
-     *   Nothing in GlobalConstants describes the lane edges (the hive box is only 2 in wide), so they can't be derived.*/
-    //TODO Define hot zones: measure the lane edges (the 4 x values) on the real field and set them
-    public static final Pose[] LANE_HOT_ZONE = new Pose[]{
-            new Pose(76.0, 91.475),   //hive end, field center side
-            new Pose(96.0, 91.475),   //hive end, alliance wall side
-            new Pose(126.0, GlobalConstants.FIELD_SIZE), //back wall, alliance wall side
-            new Pose(25.0, GlobalConstants.FIELD_SIZE)   //back wall, far side
-    };
-    /**Every hot zone, in BLUE coordinates. Add new Pose[] zones here.*/
-    public static final Pose[][] HOT_ZONES = new Pose[][]{
-            LANE_HOT_ZONE
-    };
-    /**Which hive side each zone in HOT_ZONES faces, written for BLUE (GlobalConstants.BACK_SIDE or AUDIENCE_SIDE).
-     * Same index as HOT_ZONES. A zone is only active while that side of the hive is the tipped up one.
-     * <p>!Red is NOT the same side: the AutoPaths.RED mirror flips y, so blue's back-side lane becomes red's
-     * audience-side lane. HotZones.sideFor() does that swap, so always write the BLUE side here.
-     * <p>Use GlobalConstants.NO_TARGET for a zone that doesn't face a hive (always active).*/
-    public static final int[] HOT_ZONE_SIDES = new int[]{
-            GlobalConstants.BACK_SIDE //LANE_HOT_ZONE
-    };
+    //? The zones themselves (corners and hive sides) are in GlobalConstants, these are just how this bot uses them.
     /**How far (inches) the buffer zone sticks out past each hot zone. In the buffer the turret starts
      * tracking the target but the robot doesn't shoot yet, so it is already aimed when it enters the zone.*/
     //TODO tune on the field
@@ -198,7 +158,7 @@ public class Constants {
     public static final double YPOD_OFFSET = -7.0;
 
     /* ---------- AUTO DRIVING ---------- */
-    //TODO About 20% of ball spots on our half have no route because they are inside a safety margin. Re-test after the auto route fixes
+    //TODO Re-test after the auto route fixes
     public static final double SAFETY_MARGIN = 1.5;
     public static final double MAX_CURVE_DIS = 18.0;
     /**Extra room added to the safe corners so lines between them don't count as touching.*/
@@ -251,6 +211,7 @@ public class Constants {
     /* ---------- OTHER ---------- */
     //TODO Tune CURRENT_THRESHOLD for the turret bot's intake, 1100 mA was tuned on the simple bot
     public static double CURRENT_THRESHOLD = 1100; //Milliamps
+    public static int MAX_AVERAGE_CACHE = 5;
 
 
     /* ---------- Hardware Map Names ---------- */

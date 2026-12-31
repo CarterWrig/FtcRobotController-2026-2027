@@ -173,6 +173,58 @@ public class GlobalConstants {
         return all;
     }
 
+    /* ---------- HOT ZONES ---------- */
+    //? Places on the field where the teleop automatically shoots (like the shoot button is held).
+    //? HOW TO CHANGE THEM:
+    //?  - Write every corner in BLUE field coordinates (Pedro, 0-144). Red is mirrored automatically
+    //?    with AutoPaths.RED, the same mirror the autos use, so never write red coords by hand.
+    //?  - Corners go in order around the shape (clockwise or counterclockwise, not criss-crossed).
+    //?  - Shapes must be convex (no dents), because CollisionBox.contains() only works for convex shapes.
+    //?  - Any number of corners works.
+    //?  - The check uses the robot CENTER (the Pedro pose), not the whole robot box.
+    //?  - Turn on the Panels field to see them drawn in yellow while you drive.
+    //?  - Every zone also needs its hive side in HOT_ZONE_SIDES (same index), so only the
+    //?    tipped up hive's zone is active (see HotZones.isActive).
+    //!    DO NOT ADD HOT ZONES
+    /**Blue's back-side lane in front of the blue hive's back face, opening toward the back wall.
+     * Mirrors to red's audience-side lane in front of the red hive.
+     * <p>What is grounded and what isn't:
+     * <br>- y of the hive end = the back face of BLUE_HIVE_COLLISION (91.475),
+     *   so the zone starts right where the hive stops (was 91.5 off the map).
+     * <br>- y of the far end = the back wall, FIELD_SIZE (144).
+     * <br>- the 4 x values (76, 96, 126, 25) are still ROUGH numbers from the annotated map.
+     *   Nothing in GlobalConstants describes the lane edges (the hive box is only 2 in wide), so they can't be derived.*/
+    //TODO Define hot zones: measure the lane edges (the 4 x values) on the real field and set them
+    public static final Pose[] BACK_HOT_ZONE = new Pose[]{
+            new Pose(76.0, 91.475),   //hive end, field center side
+            new Pose(96.0, 91.475),   //hive end, alliance wall side
+            new Pose(126.0, FIELD_SIZE), //back wall, alliance wall side
+            new Pose(25.0, FIELD_SIZE)   //back wall, far side
+    };
+    /**Blue's audience-side lane in front of the blue hive's audience face, opening toward the audience wall.
+     * Mirrors to red's back-side lane in front of the red hive.
+     * <p>The hive end is the audience face of BLUE_HIVE_COLLISION (52.525) and the far end is the audience wall (0).
+     * The 4 x values are the same ROUGH numbers as BACK_HOT_ZONE.*/
+    public static final Pose[] FRONT_HOT_ZONE = new Pose[]{
+            new Pose(76.0, 52.525),   //hive end, field center side
+            new Pose(96.0, 52.525),   //hive end, alliance wall side
+            new Pose(126.0, 0.0), //audience wall, alliance wall side
+            new Pose(25.0, 0.0)   //audience wall, far side
+    };
+    /**Every hot zone, in BLUE coordinates. Ordered for blue sides (AUDIENCE_SIDE = 0, BACK_SIDE = 1), reverse for red.*/
+    public static final Pose[][] HOT_ZONES = new Pose[][]{
+            FRONT_HOT_ZONE,
+            BACK_HOT_ZONE
+    };
+    /**Which hive side each zone in HOT_ZONES faces (AUDIENCE_SIDE or BACK_SIDE).
+     * Same index as HOT_ZONES. A zone is only active while that side of the hive is the tipped up one.
+     * <p>Works for both alliances, because HotZones.forAlliance() reverses the zones for red.
+     * <p>Use NO_TARGET for a zone that doesn't face a hive (always active).*/
+    public static final int[] HOT_ZONE_SIDES = new int[]{
+            AUDIENCE_SIDE, //FRONT_HOT_ZONE
+            BACK_SIDE //BACK_HOT_ZONE
+    };
+
     /* COLORS */
     public static final double OFF = 0.00;
     public static final double RED = 0.28;

@@ -12,7 +12,7 @@ import java.util.ArrayList;
 
 /**
  * Hot Zones are areas of the field where the teleop shoots on its own.
- * <p>The corners live in Constants.HOT_ZONES and are written in BLUE coordinates only.
+ * <p>The corners live in GlobalConstants.HOT_ZONES and are written in BLUE coordinates only.
  * This class turns them into CollisionBoxes for whichever alliance we are, mirroring red
  * through AutoPaths.getField(alliance) so it always matches how the autos mirror.
  * <p>Build the zones ONCE (after MatchInfo.changeAlliance) and keep the array,
@@ -28,20 +28,28 @@ public final class HotZones {
     /**
      * Builds every hot zone for the given alliance.
      * @param alliance GlobalConstants.BLUE_ALLIANCE or GlobalConstants.RED_ALLIANCE
-     * @return one CollisionBox per zone in Constants.HOT_ZONES, already mirrored for red
+     * @return one CollisionBox per zone in GlobalConstants.HOT_ZONES,
+     * !reversed and points are mirrored for red so forAlliance(...)[GlobalConstants.BACK_SIDE] works
      */
     public static CollisionBox[] forAlliance(int alliance){
         PoseFactory f = AutoPaths.getField(alliance);
-        CollisionBox[] zones = new CollisionBox[Constants.HOT_ZONES.length];
+        CollisionBox[] zones = new CollisionBox[GlobalConstants.HOT_ZONES.length];
 
-        for(int i = 0; i < Constants.HOT_ZONES.length; i++){
-            Pose[] blueCorners = Constants.HOT_ZONES[i];
+        for(int i = 0; i < GlobalConstants.HOT_ZONES.length; i++){
+            Pose[] blueCorners = GlobalConstants.HOT_ZONES[i];
             Pose[] corners = new Pose[blueCorners.length];
             for(int j = 0; j < blueCorners.length; j++){
                 //?heading doesn't matter for a zone, the factory just needs one
                 corners[j] = f.of(blueCorners[j].x(), blueCorners[j].y(), 0.0);
             }
             zones[i] = new CollisionBox(corners);
+        }
+        if(alliance == GlobalConstants.RED_ALLIANCE){
+            CollisionBox[] reversed = new CollisionBox[zones.length];
+            for(int i = zones.length-1; i >= 0; i--){
+                reversed[zones.length-1-i] = zones[i];
+            }
+            zones = reversed;
         }
         return zones;
     }
@@ -119,28 +127,23 @@ public final class HotZones {
     }
 
     /**
-     * Which hive side zone zoneIndex faces for this alliance.
-     * <p>Constants.HOT_ZONE_SIDES is written for blue. The AutoPaths.RED mirror flips y (back wall becomes
-     * audience wall), so on red the back side and audience side swap.
+     * Which hive side zone zoneIndex faces.
+     * <p>Same for both alliances: forAlliance() already reverses the zones for red, so index AUDIENCE_SIDE is always
+     * the audience side zone and index BACK_SIDE is always the back side zone. !Don't swap for red here too.
      * @return GlobalConstants.AUDIENCE_SIDE, BACK_SIDE, or NO_TARGET if the zone doesn't face a hive
      */
-    public static int sideFor(int zoneIndex, int alliance){
-        int blueSide = Constants.HOT_ZONE_SIDES[zoneIndex];
-        //?same test as AutoPaths.getField: anything that isn't blue is mirrored
-        if(alliance == GlobalConstants.BLUE_ALLIANCE || blueSide == GlobalConstants.NO_TARGET){
-            return blueSide;
-        }
-        return (blueSide == GlobalConstants.BACK_SIDE)? GlobalConstants.AUDIENCE_SIDE: GlobalConstants.BACK_SIDE;
+    public static int sideFor(int zoneIndex){
+        return GlobalConstants.HOT_ZONE_SIDES[zoneIndex];
     }
 
     /**
-     * True if zone zoneIndex (an index into Constants.HOT_ZONES) is active right now, for MatchInfo.alliance.
+     * True if zone zoneIndex (an index into the array from forAlliance) is active right now.
      * <p>Active = it faces the tipped up side of the hive (MatchInfo.activeSide, from the Limelight).
      * If the Limelight doesn't know (activeSide is NO_TARGET), Constants.HOT_ZONES_ALL_ACTIVE_WITHOUT_LIMELIGHT decides.
      * Zones that don't face a hive are always active.
      */
     public static boolean isActive(int zoneIndex){
-        int side = sideFor(zoneIndex, MatchInfo.alliance);
+        int side = sideFor(zoneIndex);
         if(side == GlobalConstants.NO_TARGET){
             return true;
         }
@@ -167,7 +170,7 @@ public final class HotZones {
     /**
      * Only the zones that are active right now. Re-check it every time, it changes when the hive tips.
      * <p>For auto ball picking: balls in an active zone are worth more.
-     * !The indices DON'T match Constants.HOT_ZONES, so don't pass the result to isActive/inActiveZone.
+     * !The indices DON'T match GlobalConstants.HOT_ZONES, so don't pass the result to isActive/inActiveZone.
      * @param zones zones from forAlliance(...)
      */
     public static CollisionBox[] activeZones(CollisionBox[] zones){

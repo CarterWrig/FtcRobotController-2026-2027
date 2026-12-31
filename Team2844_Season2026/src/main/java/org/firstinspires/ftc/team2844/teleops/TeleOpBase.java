@@ -91,9 +91,6 @@ public abstract class TeleOpBase extends CommandOpMode {
         telemetryBus.put("Virtual Target", String.format("(%.1f, %.1f)",
                 subsystems.getVirtualTarget().x(), subsystems.getVirtualTarget().y()));
         telemetryBus.put("Shot Distance ", subsystems.pollen.getDistance());
-        telemetryBus.put("SOTM Offset   ", subsystems.getSotmOffset());
-        telemetryBus.put("SOTM Flight s ", subsystems.getSotmTimeOfFlight());
-        telemetryBus.put("Robot Speed   ", subsystems.drive.getSpeed());
         telemetryBus.put("Target", MatchInfo.target);
         telemetryBus.put("Distance to Target .", subsystems.distance());
         telemetryBus.put("Heading in degrees", subsystems.drive.getHeadingDegrees());

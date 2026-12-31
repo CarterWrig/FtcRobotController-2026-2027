@@ -13,7 +13,6 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.vcs.valleylib.ftc.pedro.PedroSubsystem;
 
 import org.firstinspires.ftc.team2844.helpers.Constants;
-import org.firstinspires.ftc.team2844.helpers.ShootWhileMoving;
 import org.firstinspires.ftc.team2844global.BotMath;
 import org.firstinspires.ftc.team2844global.collision.CollisionBox;
 import org.firstinspires.ftc.team2844.pedro.PedroConstants;
@@ -107,14 +106,16 @@ public class DriveSubsystem extends PedroSubsystem {
      * @param timeOfFlight seconds the ball is in the air, from ShooterSubsystem.getTimeOfFlight(...)
      * */
     public Pose getVirtualTarget(Pose target, double timeOfFlight){
-        //?the math lives in ShootWhileMoving so it can be unit tested. NO_TIME is -1, so it counts as invalid there
-        return ShootWhileMoving.virtualTarget(target, getXVelocity(), getYVelocity(), timeOfFlight,
-                Constants.SOTM_VELOCITY_SCALE, Constants.SOTM_MIN_SPEED);
-    }
+        if(timeOfFlight == GlobalConstants.NO_TIME || timeOfFlight <= 0.0)
+            return target;
 
-    /**Robot ground speed in inches per second (field frame, from the Pinpoint).*/
-    public double getSpeed(){
-        return Math.hypot(getXVelocity(), getYVelocity());
+        double vx = getXVelocity();
+        double vy = getYVelocity();
+        if(Math.hypot(vx, vy) < Constants.SOTM_MIN_SPEED)
+            return target;
+
+        double lead = timeOfFlight*Constants.SOTM_VELOCITY_SCALE;
+        return new Pose(target.x() - vx*lead, target.y() - vy*lead);
     }
 
 
