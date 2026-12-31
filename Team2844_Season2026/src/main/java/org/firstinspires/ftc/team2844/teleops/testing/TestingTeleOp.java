@@ -8,7 +8,6 @@ import com.vcs.valleylib.core.scheduler.CommandScheduler;
 import com.vcs.valleylib.ftc.input.CommandGamepad;
 import com.vcs.valleylib.ftc.opmode.CommandOpMode;
 
-import org.firstinspires.ftc.team2844.helpers.Constants;
 import org.firstinspires.ftc.team2844global.PIDF;
 import org.firstinspires.ftc.team2844.helpers.SavedVars;
 import org.firstinspires.ftc.team2844.helpers.Subsystems;
@@ -161,11 +160,11 @@ public abstract class TestingTeleOp extends CommandOpMode {
             case VISION:
                 Pose visionPose = subsystems.drive.getPose();
                 telemetryBus.put("Robot Pose   .", String.format(Locale.US, "x %.1f  y %.1f  heading %.1f", visionPose.x(), visionPose.y(), Math.toDegrees(visionPose.heading())));
-                telemetryBus.put("All Alive    .", subsystems.detection.active());
-                cameraTelemetry("Front", subsystems.detection.frontCamera);
-                List<Ball> visibleBalls = subsystems.detection.getFilteredBalls();
+                telemetryBus.put("All Alive    .", subsystems.detection.allActive());
+                cameraTelemetry("Front", subsystems.detection.getFrontCamera());
+                List<Ball> visibleBalls = subsystems.detection.getAllFilteredBalls(visionPose);
 
-                followedBallTelemetry(subsystems.detection.frontCamera, visibleBalls);
+                followedBallTelemetry(subsystems.detection.getFrontCamera(), visibleBalls);
                 ballTelemetry(visionPose, visibleBalls);
                 telemetryBus.put("------ Limelight ---.", "-");
                 telemetryBus.put("Loop Time ms      .", String.format(Locale.US, "%.1f", loopMs));

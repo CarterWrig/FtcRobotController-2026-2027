@@ -8,11 +8,9 @@ import com.pedropathing.paths.interpolator.Interpolator;
 import com.vcs.valleylib.core.command.Command;
 import com.vcs.valleylib.core.command.InstantCommand;
 import com.vcs.valleylib.core.command.WaitCommand;
-import com.vcs.valleylib.core.command.decorators.ConditionalCommand;
 import com.vcs.valleylib.core.command.decorators.DeadlineCommand;
 import com.vcs.valleylib.core.command.decorators.SequentialCommandGroup;
 import com.vcs.valleylib.core.fsm.StateMachine;
-import com.vcs.valleylib.core.scheduler.CommandScheduler;
 
 import org.firstinspires.ftc.team2844.autos.AutoPaths;
 import org.firstinspires.ftc.team2844.commands.drive.GoToCmd;
@@ -38,10 +36,11 @@ import java.util.stream.Collectors;
 
 //TODO Make desirePath that combines multiple auto routes to pick up multiple balls in one path
 public class DetectionFactory {
-    public enum Cycle{SEARCH, INTAKE, FULL}
+    public enum Cycle{SEARCH, FIND, INTAKE, FULL}
     Subsystems subsystems;
     int alliance;
     private List<Ball> currentBalls;
+    int previousBallCount;
 
     private Set<Pose> usedBackups;
 
@@ -58,8 +57,9 @@ public class DetectionFactory {
         this.alliance = alliance;
         currentBalls = new ArrayList<>();
         usedBackups = new HashSet<>();
+        previousBallCount  = MatchInfo.ballCount;
 
-        //Size doesn't matter
+        //Size(of array) doesn't matter
         backupPoses = new Pose[]{
                 field.of(126.0, 126.0, Math.PI),
 //                field.of(84.0, 126.0, Math.PI),
@@ -68,67 +68,60 @@ public class DetectionFactory {
         };
     }
 
-    public StateMachine<Cycle> getStateMachine(){
-        return new StateMachine<>(Cycle.SEARCH)
-                .state(Cycle.SEARCH, new SequentialCommandGroup(
-                        updateBalls(),
-                        new GoToCmd(subsystems.drive, ()->subsystems.drive.autoRoute(subsystems.drive.getPose(), nextClosestBackup()))
-                ))
+    public Command getStateMachine(){
+        StateMachine<Cycle> detectionStateMachine = new StateMachine<>(Cycle.SEARCH)
+                //? Search needs to be a lot better
+                //? use cameras while driving slowly
+                //? check corners
+                //? Only move as last resort, check first, then spin a little, then move
+                .onEnter(Cycle.SEARCH, ()->{
+                    subsystems.detection.startAllCameras(Constants.MAX_AVERAGE_CACHE, ()->subsystems.drive.getPose());
+                })
+                .state(Cycle.SEARCH, ()->{
+
+                })
+                .onExit(Cycle.SEARCH, subsystems.detection::stopSideCameras)
 
                 .onEnter(Cycle.INTAKE, ()->{
                     subsystems.intake.intake();
-                    usedBackups.clear();
+                    if(!subsystems.detection.active(subsystems.detection.getFrontCamera())){
+                        subsystems.detection.startCamera(subsystems.detection.getFrontCamera(),
+                                Constants.MAX_AVERAGE_CACHE, ()->subsystems.drive.getPose());
+                    }
                 })
-                //TODO INTAKE freezes when there's no route to the closest ball (TrackCmd ends and nothing leaves INTAKE)
-                .state(Cycle.INTAKE, new TrackCmd(subsystems.drive, ()->getBallPath(10, ballPoses()), Constants.AUTO_PICKUP_SPEED))
+                .state(Cycle.INTAKE, new TrackCmd(subsystems.drive, this::getDesirePath, 0.5))
                 .onExit(Cycle.INTAKE, ()->subsystems.intake.stopIntake())
 
-
-//                .onEnter(Cycle.FULL,
-//                        //new ConditionalCommand(
-////                                subsystems.vision::valid,
-////                                new InstantCommand(()->{}),
-////                                new GoToCmd(subsystems.drive, ()->subsystems.drive.autoRoute(subsystems.drive.getPose(), farShoot()))
-////                        ))
-//                )
+                .onEnter(Cycle.FULL, subsystems.detection::stopCameras)
                 .state(Cycle.FULL,
+                        //?Change this so that it goes to the hive that is actually up. Not just the closest one.
+                        //?Change it so that it uses the shooter state machine instead of the shoot command
                         new SequentialCommandGroup(
-                                new GoToCmd(subsystems.drive, ()->subsystems.drive.autoRoute(subsystems.drive.getPose(), closestShoot())),
+                                new GoToCmd(subsystems.drive, ()->subsystems.drive.autoRoute(closestShoot())),
                                 new ShootCmd(subsystems.intake, subsystems.nectar, subsystems.pollen, subsystems.transfer),
-                                new DeadlineCommand(new WaitCommand(0.5), new InstantCommand(()->subsystems.intake.intake(-1.0))),
-                                new InstantCommand(()->subsystems.intake.stopIntake())
+                                new DeadlineCommand(new WaitCommand(0.5),
+                                        new InstantCommand(()->{
+                                            subsystems.intake.intake(-1.0);
+                                            subsystems.transfer.spitTransfer();}),
+                                        new InstantCommand(()->{
+                                            subsystems.intake.stopIntake();
+                                            subsystems.transfer.stop();})
+                                )
                         )
                 )
 
-//                //search to intake
                 .transitionFromAny(Cycle.FULL, ()-> currentBalls.isEmpty() && MatchInfo.ballCount>0 || MatchInfo.ballCount >=4)
                 .transitionOnFinish(Cycle.FULL, Cycle.SEARCH)
                 .transitionFromAny(Cycle.SEARCH, ()-> currentBalls.isEmpty() && MatchInfo.ballCount==0)
                 .transitionFromAny(Cycle.INTAKE, ()-> !currentBalls.isEmpty() && MatchInfo.ballCount < 4);
-//                //intake to shoot
-//                .transition()
-//                //shoot to search
-//                .transition();
-    }
 
-    private Command updateBalls(){
-        //if there are already balls in currentBalls, don't even worry about trying to find more
-        if(currentBalls == null || currentBalls.isEmpty()){
-            //face toward empty space where there could be balls.
-            //then update the list with the newest balls
-            return new TurnToCmd(subsystems.drive, subsystems.drive.getFaceRadians(getEmptySpace()))
-                    .andThen(()->{
-                subsystems.drive.stop();
-                currentBalls = subsystems.detection.getFilteredBalls();
-                filterForSide(currentBalls);
-            });
-        } else {
-            return new InstantCommand(()->{});
-        }
+        return detectionStateMachine.alongWith(new InstantCommand(this::periodic).repeatedly().until(detectionStateMachine::isFinished));
+
     }
 
     private void filterForSide(List<Ball> balls){
         //TODO Implement detection within specific areas only (with easy config)
+        //look through the list of balls given and remove any that are too close to the midline of the field
         for (int i = balls.size()-1; i >= 0; i--) {
             if(alliance == GlobalConstants.BLUE_ALLIANCE){
                 //get rid of it if it is close to the midline
@@ -145,14 +138,13 @@ public class DetectionFactory {
     }
 
 
-    public Path getBallPath(int loops, List<Ball> balls){
-        //!after it has been check a lot, just error because there is no possible route, to park, to ball, to anything.
-        if(loops < 0 || balls.isEmpty()){
+    public Path getBallPath(Ball ball, Pose startPose){
+        if(ball == null){
             return null;
         }
         //try to route to a ball
-        Pose ballPose = balls.get(0).getPose();
-        Path ballPath = subsystems.drive.autoRoute(ballPose, Interpolator.facingPoint(ballPose));
+        Pose ballPose = ball.getPose();
+        Path ballPath = subsystems.drive.autoRoute(startPose, ballPose, Interpolator.facingPoint(ballPose));
         if(ballPath != null){
             //?if the path is possible, go to it
             return ballPath;
@@ -206,25 +198,42 @@ public class DetectionFactory {
             offsetPose = BotMath.movePoseInDirection(closestPoints.get(0), Constants.ROBOT_LENGTH/2.0 + FORWARD_PICKUP_OFFSET,angle+180);
             offsetFacing = closestPoints.get(0);
         } else {
-            //!if the path is not possible, remove it from the list and try with the next ball.
-            balls.remove(0);
-            return getBallPath(loops - 1, balls);
+            //!if the path is not possible, exit.
+            return null;
         }
 
-        Path autoRoute = subsystems.drive.autoRoute(offsetPose,Interpolator.facingPoint(offsetFacing));
+        Path autoRoute = subsystems.drive.autoRoute(startPose, offsetPose,Interpolator.facingPoint(offsetFacing));
         if (autoRoute == null){
-            //!if the path is not possible, remove it from the list and try with the next ball.
-            balls.remove(0);
-            return getBallPath(loops - 1, balls);
+            //!if the path is not possible, exit.
+            return null;
         }
         return Paths.path(autoRoute, Paths.line(offsetPose, BotMath.movePoseInDirection(offsetPose, FORWARD_PICKUP_OFFSET, angle)));
     }
 
+    public Path getDesirePath(){
+        //TODO add picking up balls on the way to the most desired (use a for loop that checks through path.get() and use b->b.getPose().distance(path poses))
+        updateCurrentBalls();
+        Pose currentPose = subsystems.drive.getPose();
+        List<Path> desiredPaths = new ArrayList<>();
+        for(int i = 0; i < currentBalls.size(); i++){
+            Path p = getBallPath(currentBalls.get(i), currentPose);
+            if(p != null){
+                desiredPaths.add(p);
+            }
+        }
+
+        if(!desiredPaths.isEmpty()){
+            return desiredPaths.get(0);
+        } else {
+            return null;
+        }
+    }
+
     /* ---------- FINDING POSES ---------- */
 
-    private Pose ballPose(){
+    private void updateCurrentBalls(){
         Pose currentPose = subsystems.drive.getPose();
-        List<Ball> filteredBalls = subsystems.detection.getFilteredBalls();
+        List<Ball> filteredBalls = subsystems.detection.getAllFilteredBalls(currentPose);
 
         //!remove the duplicates
         Set<Integer> filteredIDs = filteredBalls.stream()
@@ -233,24 +242,16 @@ public class DetectionFactory {
         filterForSide(filteredBalls);
         currentBalls.removeIf(b -> filteredIDs.contains(b.getTrackID()));
         //!while the array is full of only old balls, remove the ones that have not been seen in a while
-        currentBalls.removeIf(b -> b.getSinceSeen() > 1000);
+        currentBalls.removeIf(b -> b.getSinceSeen() > 10000);
         //get all the filtered balls, add the new ones and replace the old balls with the new ones
         currentBalls.addAll(filteredBalls);
-        //!get rid of any that the robot has already intook
-        //TODO make this remove if ballCount has increased instead of by distance alone
-        currentBalls.removeIf(b -> b.distance(currentPose) < 6.0);
-        //?sort by the closest
-        //TODO Give desire score to balls. Most points for in hot zone, points for distance, and points for nearby balls (scaled with distance to nearby balls)
-        currentBalls.sort(Comparator.comparingDouble(b -> b.distance(currentPose)));
-
-        if(!currentBalls.isEmpty())
-            return currentBalls.get(0).getPose();
-        return AutoPaths.park(AutoPaths.getField());
+        //?sort by the most desired
+        currentBalls.sort(Comparator.comparingDouble(b -> subsystems.detection.getDesireScore(b, currentPose, currentBalls)));
     }
 
     private List<Ball> ballPoses(){
-        ballPose();
-        return currentBalls;
+        updateCurrentBalls();
+        return new ArrayList<>(currentBalls);
     }
 
 
@@ -301,5 +302,13 @@ public class DetectionFactory {
         } else {
             return AutoPaths.upShoot(field);
         }
+    }
+
+    public void periodic(){
+        Pose currentPose = subsystems.drive.getPose();
+        if(previousBallCount < MatchInfo.ballCount){
+            currentBalls.removeIf(b -> b.getPose().distance(currentPose) < Constants.ROBOT_LENGTH/2.0+4.0);
+        }
+        previousBallCount = MatchInfo.ballCount;
     }
 }

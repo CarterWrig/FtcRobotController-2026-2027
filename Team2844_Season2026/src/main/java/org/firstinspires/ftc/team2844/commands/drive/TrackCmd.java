@@ -8,6 +8,7 @@ import org.firstinspires.ftc.team2844.helpers.Constants;
 
 import java.util.function.Supplier;
 
+/**Takes a path Supplier that will follow the path until the end pose is changed enough, then it follows the new path. End pose must change by at least 1.5 inches, or whatever the REPATH_THRESHOLD is.*/
 public class TrackCmd implements Command {
     private final PedroSubsystem drive;
     private final Supplier<Path> path;

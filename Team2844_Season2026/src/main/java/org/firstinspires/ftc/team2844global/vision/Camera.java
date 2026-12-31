@@ -325,7 +325,7 @@ public class Camera {
 
     /**Set maxAverage to zero to turn off cache, a larger cache will give more accurate data for still balls and worse for moving,
      *  but take more processing power/time.
-     *  Set the maxAverage to one to just return the median of the balls position. (recommended while moving)
+     *  Set the maxAverage to one to just return the median of the balls position.
      *  The maxAverage is capped at 100 caches, which would average about 3 seconds of data. (~30ms per frame, 100 frames)
      *  Give the camera a little time after activating the cache to get the results*/
     public void turnOnCache(int maxAverage, Supplier<Pose> drivePose){

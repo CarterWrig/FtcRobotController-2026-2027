@@ -129,7 +129,7 @@ public class TestingContainer {
 
                 .onEnter(Cycle.VISION, ()->subsystems.detection.startCamera(subsystems.drive::getPose))
                 .state(Cycle.VISION, new InstantCommand(()->{}))
-                .onExit(Cycle.VISION, subsystems.detection::stopCamera)
+                .onExit(Cycle.VISION, subsystems.detection::stopCameras)
 
                 //?Transition forward
                 .transition(Cycle.DRIVE,  Cycle.PIDF, () -> nextState)

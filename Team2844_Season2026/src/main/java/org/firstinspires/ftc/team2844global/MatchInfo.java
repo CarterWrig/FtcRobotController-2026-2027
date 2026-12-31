@@ -1,6 +1,9 @@
 package org.firstinspires.ftc.team2844global;
 
 
+import org.firstinspires.ftc.team2844.helpers.HotZones;
+import org.firstinspires.ftc.team2844global.collision.CollisionBox;
+
 public class MatchInfo {
     /* ---------- BOT DATA ---------- */
     public static int ballCount = 4;
@@ -61,6 +64,19 @@ public class MatchInfo {
                 System.out.println("Target Failed to Change");
                 break;
         }
+    }
+
+    public static CollisionBox getActiveHotZone(){
+        int index = (alliance == GlobalConstants.RED_ALLIANCE)
+                ? oppositeSide(side)
+                : side;
+        return HotZones.forAlliance(alliance)[index];
+    }
+
+    public static int oppositeSide(int side){
+        return side == GlobalConstants.BACK_SIDE
+                ? GlobalConstants.AUDIENCE_SIDE
+                : GlobalConstants.BACK_SIDE;
     }
 
     public static void reset(){

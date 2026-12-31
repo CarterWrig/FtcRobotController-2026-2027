@@ -144,18 +144,28 @@ public class Constants {
     //?  - Any number of corners works, and you can add more zones to HOT_ZONES.
     //?  - The check uses the robot CENTER (the Pedro pose), not the whole robot box.
     //?  - Turn on the Panels field to see them drawn in yellow while you drive.
+    //?  - Hot Zones cannot be added, MatchInfo needs a max of two and needs blue and red to be reverseable
+    //TODO Define hot zones: these corners are rough numbers from the annotated map, set the real ones
     /**Blue's back-side lane in front of the blue hive's back face, opening toward the back wall.
      * Mirrors to red's audience-side lane in front of the red hive. ROUGH numbers from the annotated map.*/
-    //TODO Define hot zones: these corners are rough numbers from the annotated map, set the real ones
-    public static final Pose[] LANE_HOT_ZONE = new Pose[]{
+    public static final Pose[] BACK_HOT_ZONE = new Pose[]{
             new Pose(76.0, 91.5),   //hive end, field center side
             new Pose(96.0, 91.5),   //hive end, alliance wall side
             new Pose(126.0, 144.0), //back wall, alliance wall side
             new Pose(25.0, 144.0)   //back wall, far side
     };
-    /**Every hot zone, in BLUE coordinates. Add new Pose[] zones here.*/
+    /**Blue's audience-side lane in front of the blue hive's audience face, opening toward the front wall.
+     * Mirrors to red's back-side lane in front of the red hive. ROUGH numbers from the annotated map.*/
+    public static final Pose[] FRONT_HOT_ZONE = new Pose[]{
+            new Pose(76.0, 52.5),   //hive end, field center side
+            new Pose(96.0, 52.5),   //hive end, alliance wall side
+            new Pose(126.0, 0.0), //front wall, alliance wall side
+            new Pose(25.0, 0.0)   //front wall, far side
+    };
+    /**Every hot zone, in BLUE coordinates. Add new Pose[] zones here. Ordered for blue sides, reverse for red.*/
     public static final Pose[][] HOT_ZONES = new Pose[][]{
-            LANE_HOT_ZONE
+            FRONT_HOT_ZONE,
+            BACK_HOT_ZONE
     };
     /**If auto shooting starts on (operator dpad up toggles it during the match).*/
     public static boolean AUTO_SHOOT_DEFAULT = true;
@@ -172,7 +182,7 @@ public class Constants {
     public static final double YPOD_OFFSET = -7.0;
 
     /* ---------- AUTO DRIVING ---------- */
-    //TODO About 20% of ball spots on our half have no route because they are inside a safety margin. Re-test after the auto route fixes
+    //TODO Re-test after the auto route fixes
     public static final double SAFETY_MARGIN = 1.5;
     public static final double MAX_CURVE_DIS = 18.0;
     /**Extra room added to the safe corners so lines between them don't count as touching.*/
@@ -225,6 +235,7 @@ public class Constants {
     /* ---------- OTHER ---------- */
     //TODO Tune CURRENT_THRESHOLD for the turret bot's intake, 1100 mA was tuned on the simple bot
     public static double CURRENT_THRESHOLD = 1100; //Milliamps
+    public static int MAX_AVERAGE_CACHE = 5;
 
 
     /* ---------- Hardware Map Names ---------- */
