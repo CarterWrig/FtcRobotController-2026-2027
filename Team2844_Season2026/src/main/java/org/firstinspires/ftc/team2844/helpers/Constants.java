@@ -124,14 +124,17 @@ public class Constants {
     public static double SOTM_MIN_SPEED = 2.0;
     /**true = time of flight comes from the trajectory math in ShooterSubsystem (needs EFFICIENCY to be real).
      * false = use the measured SOTM_TIME_OF_FLIGHT below.
-     * <p>!Left false on purpose: with EFFICIENCY 0.85 the math thinks the ball leaves at ~42 ft/s and picks an
-     * ~88 degree lob, which works out to a ~2.5 s flight. That would lead the target by about 100 inches.*/
+     * <p>!Left false on purpose until EFFICIENCY is measured. Since the underhand change (ball speed halved),
+     * the math thinks the ball leaves at ~21 ft/s and picks a 65-83 degree lob, which works out to ~1.0-1.1 s
+     * of flight from 3 to 9 ft, and no shot past ~9.5 ft (the lob would need less than MIN_HOOD_DEGREE).*/
     public static boolean SOTM_USE_MODEL_TOF = false;
-    /**Measured time of flight in seconds. Film a shot (slow-mo) and count from leaving the shooter to the cell.*/
-    //TODO MEASURE THIS, 0.5 is a placeholder
+    /**Measured time of flight in seconds. Film a shot (slow-mo) and count from leaving the shooter to the cell.
+     * In measured mode only SOTM_TIME_OF_FLIGHT * SOTM_VELOCITY_SCALE matters, so measure this first, then tune the scale.*/
+    //TODO MEASURE THIS, 0.5 is a placeholder (the model above guesses ~1.1 s)
     public static double SOTM_TIME_OF_FLIGHT = 0.5;
-    /**Cap on the model's time of flight so a bad model can't throw the aim across the field.*/
-    public static double SOTM_MAX_TIME_OF_FLIGHT = 1.0;
+    /**Cap on the model's time of flight so a bad model can't throw the aim across the field.
+     * Has to be above the real flight time (~1.1 s with the underhand shooter) or it flattens the model.*/
+    public static double SOTM_MAX_TIME_OF_FLIGHT = 1.5;
 
 
     /* ---------- HOT ZONES ---------- */
